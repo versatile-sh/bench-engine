@@ -14,7 +14,8 @@
   <b><a href="#quick-start">Quick start</a></b> &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
   <a href="docs/methodology.md">Methodology</a> &nbsp;·&nbsp;
-  <a href="docs/integration.md">Integration</a>
+  <a href="docs/integration.md">Integration</a> &nbsp;·&nbsp;
+  <a href="docs/experiments.md">Experiments</a>
 </p>
 
 bench-engine is a Go library and one command, `bench`. It runs any command of your project, reads wall time, CPU time and peak memory from the kernel, compares two versions with confidence intervals, keeps an append-only history and fails a build only when a regression is proven. It is for teams that want "faster" and "slower" to mean something.
@@ -32,6 +33,7 @@ bench-engine is a Go library and one command, `bench`. It runs any command of yo
 | `bench compare` | Interleaves two commands (ABAB) and reports the ratio, its bootstrap interval, the Mann-Whitney p-value, effect sizes and a Holm correction |
 | `bench gate` | Compares two sessions or commits of a history and exits 1 only on a proven regression |
 | `bench history` | Prints the history as a table or JSON |
+| `bench experiment` | Runs a control and a candidate side by side on the same input, returns the control's output, records mismatches and timing, and reports the mismatch rate with a Wilson interval |
 | `bench detect` | Recall with Wilson intervals and pairwise McNemar from a CSV of (item, tool, detected) |
 
 A change is called an improvement or a regression only when the 95% interval of the ratio excludes the threshold and the corrected p-value is below alpha. Otherwise the answer is "no significant change", with the smallest effect the sample could have detected. It does not profile code and does not run in CI by itself: you call it, locally or in your check.
@@ -91,7 +93,11 @@ bench bisect -good v1.0.0 -bad HEAD -build "go build -o app ." -run "./app"
 bench detect results.csv
 bench compare -metric instructions -a "./old" -b "./new"
 bench doctor -cpus 4-7
+bench experiment run -name lint -control "vlint" -candidate "gvlint" -compare lines-set -history bench/experiments.jsonl -- ./...
+bench experiment report -history bench/experiments.jsonl -name lint
 ```
+
+The same experiment from Go, and when to prefer it over `bench compare`: [docs/experiments.md](docs/experiments.md).
 
 Exit status: 0 ok, 1 regression proven, 2 error. How a project adopts it: [docs/integration.md](docs/integration.md).
 

@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- `experiment`, a Scientist-style library: a control and candidates run side by side in a random order, the control's result is always returned, candidate panics are contained, and every trial is published through a `Publisher` (history rows and a `slog` line per mismatch).
+- `bench experiment run`: the same for two commands, with `stdout`, `exit`, `json-set` and `lines-set` comparisons; it returns the control's stdout and exit code.
+- `bench experiment report`: mismatch rate with a Wilson interval and the timing of each candidate against the control, with a verdict.
 - Instruction-count mode: `-metric instructions`, `cycles`, `branch-misses` on `bench compare` and `bench run`, read with `perf stat`, run through the same statistics and proof rule as time; a missing perf or PMU is an error, never a fallback. History rows keep the counter series.
 - `bench doctor`: governor, turbo/boost, SMT, ASLR, CPU 0, `perf_event_paranoid`, perf, load, memory and the coefficient of variation of a pilot run, as warnings in text or JSON; it always exits 0.
 - Tukey outliers are flagged, kept and reported next to every result, in text and JSON.

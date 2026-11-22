@@ -3,8 +3,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/versatile-sh/bench-engine/core/history"
 	"github.com/versatile-sh/bench-engine/flock"
 	"github.com/versatile-sh/bench-engine/hostinfo"
 	"github.com/versatile-sh/bench-engine/meminfo"
@@ -41,6 +40,8 @@ const usage = `usage:
   bench history -file f [-session s] [-format table|json | -export hyperfine-json|github-benchmark]
   bench detect [file.csv]
   bench doctor [-cpus 0-3] [-cmd "seq 1 300000"] [-runs 10] [-cv-warn 5%] [-no-pilot] [-format text|json]
+  bench experiment run -name n -control "cmd" -candidate "cmd" [-compare stdout|exit|json-set|lines-set] [-history file] [-log file] [-seed S] [-- args]
+  bench experiment report -history file -name n [-candidate c] [-alpha 0.05] [-format text|json]
 measuring commands also take: [-lock path] [-lock-wait 30m] [-min-mem 10G] [-log file]
   [-metrics-file file]
 exit status: 0 ok, 1 regression proven, 2 error`
@@ -79,6 +80,8 @@ func Run(env Env, args []string, out, errOut io.Writer) error {
 		return changesCmd(args[1:], out, errOut)
 	case "doctor":
 		return doctorCmd(env, args[1:], out, errOut)
+	case "experiment":
+		return experimentCmd(env, args[1:], out, errOut)
 	case "detect":
 		return detectCmd(env, args[1:], out, errOut)
 	}
@@ -121,7 +124,7 @@ func (m measureFlags) start(ctx context.Context, env Env, command, target, sourc
 	if err != nil {
 		return nil, fmt.Errorf("-min-mem: %w", err)
 	}
-	runID := newRunID(env.Now())
+	runID := history.NewRunID(env.Now())
 	log, closeLog, err := openLog(m.logPath, runID, command)
 	if err != nil {
 		return nil, err
@@ -167,12 +170,6 @@ func (i *invocation) finish(ctx context.Context) {
 	i.engine.Log.InfoContext(ctx, "end")
 	i.release()
 	i.close()
-}
-
-func newRunID(now time.Time) string {
-	var b [4]byte
-	_, _ = rand.Read(b[:])
-	return now.UTC().Format("20060102T150405Z") + "-" + hex.EncodeToString(b[:])
 }
 
 func openLog(path, runID, command string) (*slog.Logger, func(), error) {

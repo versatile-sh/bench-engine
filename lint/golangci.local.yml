@@ -5,11 +5,11 @@ exclusions:
       linters: [gosec]
       text: 'G204'
     # Paths come from the operator's command line: the suite, history, log, lock and output files, and the proc and sys trees.
-    - path: '^(app/app|app/metrics|app/policies|hostinfo/hostinfo|meminfo/meminfo|historyfile/historyfile)\.go$'
+    - path: '^(app/app|app/metrics|app/policies|app/experiment|hostinfo/hostinfo|meminfo/meminfo|historyfile/historyfile)\.go$'
       linters: [gosec]
       text: 'G(304|301|302|703)'
     # Reproducible bootstrap and permutation samples need a seeded generator, not a cryptographic one.
-    - path: '^core/(stats/stats|changepoint/changepoint)\.go$'
+    - path: '^(core/stats/stats|core/changepoint/changepoint|experiment/experiment)\.go$'
       linters: [gosec]
       text: 'G404'
     # Walking commits runs git on the refs the operator gave it, and the git directory is the repository they named.

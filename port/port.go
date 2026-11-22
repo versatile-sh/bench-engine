@@ -12,11 +12,13 @@ import (
 // Clock returns the current time; the composition root passes time.Now, tests pass a fake.
 type Clock func() time.Time
 
-// Request is one process to run: its argv in dir, env appended to the inherited environment, and where stdout and stderr go.
+// Request is one process to run: its argv in dir, env appended to the inherited environment, its stdin and where stdout and stderr go (Err defaults to Out).
 type Request struct {
 	Dir  string
 	Env  []string
+	In   io.Reader
 	Out  io.Writer
+	Err  io.Writer
 	Argv []string
 }
 
