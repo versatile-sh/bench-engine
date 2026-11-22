@@ -114,11 +114,11 @@ linters:
         linters: [gosec]
         text: 'G204'
       # Paths come from the operator's command line: the suite, history, log, lock and output files, and the proc and sys trees.
-      - path: '^(app/app|app/metrics|hostinfo/hostinfo|meminfo/meminfo|historyfile/historyfile)\.go$'
+      - path: '^(app/app|app/metrics|hostinfo/hostinfo|meminfo/meminfo|historyfile/historyfile|app/experiment)\.go$'
         linters: [gosec]
         text: 'G(304|301|302|703)'
       # Reproducible bootstrap samples need a seeded generator, not a cryptographic one.
-      - path: '^core/stats/stats\.go$'
+      - path: '^(core/stats/stats|experiment/experiment)\.go$'
         linters: [gosec]
         text: 'G404'
 formatters:
