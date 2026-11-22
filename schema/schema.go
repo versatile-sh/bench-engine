@@ -97,6 +97,7 @@ type Row struct {
 	Ratio        float64     `json:"ratio,omitempty"`
 	RatioCI95    *[2]float64 `json:"ratio_ci95,omitempty"`
 	Env          Env         `json:"env"`
+	Outcome      string      `json:"outcome,omitempty"`
 	Source       string      `json:"source"`
 	Note         string      `json:"note,omitempty"`
 }
