@@ -1,0 +1,35 @@
+{
+  "name": "bench-engine",
+  "pitch": ["Benchmarks you can ", "prove", ": measure, compare, gate."],
+  "sub": "Measure commands, compare with confidence intervals, gate regressions.",
+  "badge": "MIT",
+  "tags": ["Bootstrap CI + Mann-Whitney", "Holm-corrected verdicts", "Lock + memory guard", "Go"],
+  "heroLabel": "bench-engine: Benchmarks you can prove: measure, compare, gate. Measure commands, compare with confidence intervals, gate regressions.",
+  "sections": [
+    ["what-it-is", "overview", "What it ", "is"],
+    ["how-it-works", "overview", "How it ", "works"],
+    ["quick-start", "start here", "Quick ", "start"],
+    ["usage", "start here", "", "Usage"],
+    ["configuration", "reference", "", "Configuration"],
+    ["development-and-tests", "develop", "Development and ", "tests"],
+    ["security", "project", "", "Security"],
+    ["contributing", "project", "", "Contributing"],
+    ["license", "project", "", "License"]
+  ],
+  "diagrams": [
+    {
+      "slug": "flow",
+      "kind": "pipeline",
+      "why": "A measurement is a pipeline: it takes the lock, checks memory, runs the commands interleaved, tests the samples and records the evidence.",
+      "label": "How a measurement flows. The lock keeps two measurements from overlapping and a memory check guards every run. The runner executes each command in its own process group and reads wall time, CPU and peak memory. The statistics compute the ratio, its bootstrap interval, the Mann-Whitney p-value and effect sizes. The verdict and the history row record the evidence.",
+      "gap": 64,
+      "cards": [
+        {"title": "guard", "sub": "flock + memory", "rows": ["one at a time", "10 GB free", ["every run", "accent"]]},
+        {"title": "run", "sub": "port.Runner", "rows": ["process group", "wall, cpu, rss", ["interleaved ABAB", "accent"]]},
+        {"title": "prove", "sub": "core/verdict", "rows": ["bootstrap CI", "Mann-Whitney", ["Holm corrected", "accent"]]},
+        {"title": "record", "sub": "history.jsonl", "rows": ["raw samples", "environment", "run id"]}
+      ],
+      "arrows": [{"label": ""}, {"label": ""}, {"label": "out", "accent": true}]
+    }
+  ]
+}
