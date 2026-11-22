@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Instruction-count mode: `-metric instructions`, `cycles`, `branch-misses` on `bench compare` and `bench run`, read with `perf stat`, run through the same statistics and proof rule as time; a missing perf or PMU is an error, never a fallback. History rows keep the counter series.
+- `bench doctor`: governor, turbo/boost, SMT, ASLR, CPU 0, `perf_event_paranoid`, perf, load, memory and the coefficient of variation of a pilot run, as warnings in text or JSON; it always exits 0.
+
 ## [0.1.0] - 2026-11-22
 
 ### Added

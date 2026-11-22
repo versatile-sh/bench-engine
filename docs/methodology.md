@@ -33,6 +33,25 @@ A change is called a **regression** only when all hold: the ratio exceeds `1 + m
 
 `bench gate` applies the rule to the rows of two sessions or commits of a history and exits 1 only on a proven regression.
 
+## Instruction counts
+
+`-metric instructions` (also `cycles`, `branch-misses`; a comma list mixes them with `wall`, `cpu`, `rss`) wraps each run as `perf stat -x, -e instructions:u -o <file> -- <cmd>`, innermost, inside `systemd-run`, `taskset` and `nice`, so only the command and its children are counted, in user space. The totals enter the same pipeline as time: raw series per run, median ratio, bootstrap interval, Mann-Whitney, Holm across the selected metrics, the same proof rule. `bench run -metric` and the suite field `counters` record them for a history.
+
+Why it resists noise: the instructions retired by a deterministic program depend on the code path, not on frequency scaling, turbo, cache warmth or a neighbour taking the CPU, which is what makes wall time noisy. Tools that gate on it (iai and Gungraun through Cachegrind and Callgrind, CodSpeed's CPU simulation) run a benchmark once for this reason; bench counts with the hardware PMU, so it keeps the speed of the real run and the same repeated-run statistics.
+
+Limits:
+
+- It does not see time spent waiting: disk, network, sleeps, lock contention. An I/O-bound command can get slower with no change in instructions. Gate it on wall time as well.
+- Counts vary slightly across CPU models and microcode, and with the kernel, libc and dynamic loader. Compare only on one machine and one image.
+- Multithreaded commands and anything that spins or retries are not deterministic in instructions either.
+- It needs `perf` and a PMU the machine exposes to the process. `perf_event_paranoid` must be 2 or lower for counting your own processes in user space. Many VMs and CI runners expose no PMU.
+- There is no silent fallback. When `perf` is missing, writes no counters or reports `<not supported>` or `<not counted>`, the run fails with an error naming the cause, rather than reporting time instead. `bench doctor` shows the settings.
+- The wall time recorded beside the counters includes the start of `perf`.
+
+## Machine preflight
+
+`bench doctor` reads the settings that add noise and prints one line each, `ok`, `warn` or `info` (could not be read), with the advice for a warning: the scaling governor (not `performance`), turbo/boost on (`intel_pstate/no_turbo` or `cpufreq/boost`), SMT active, ASLR on, CPU 0 inside the measured set, `perf_event_paranoid` above 2 and `perf` missing (both make instruction counts unavailable), the load average above half the measured CPUs, and available memory below `-min-mem`. Then it runs a pilot command (`-cmd`, `-runs` times, under the lock, pinned to `-cpus`) and prints its coefficient of variation (sample standard deviation over the mean of the wall time), warning above `-cv-warn` (default 5%). The pilot is a screen for a noisy machine, not a measurement of your command: use your own command in `-cmd` for that. Doctor exits 0 whatever it finds; the warnings are in the text and in `-format json`.
+
 ## Detection quality
 
 `bench detect` reads (item, tool, detected). Recall is detected/items with a 95% Wilson interval. Two tools are compared with McNemar's test on the items both saw: the exact binomial test when the discordant pairs number fewer than 25, the continuity-corrected chi-square otherwise.

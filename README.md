@@ -84,6 +84,8 @@ bench run -history bench/history.jsonl -session pr-1 bench/suite.json
 bench gate -history bench/history.jsonl -baseline main -current pr-1 -max-regression 5%
 bench history -file bench/history.jsonl
 bench detect results.csv
+bench compare -metric instructions -a "./old" -b "./new"
+bench doctor -cpus 4-7
 ```
 
 Exit status: 0 ok, 1 regression proven, 2 error. How a project adopts it: [docs/integration.md](docs/integration.md).
@@ -105,7 +107,9 @@ Exit status: 0 ok, 1 regression proven, 2 error. How a project adopts it: [docs/
 | `-metrics-file` | none | Prometheus text file of the rows |
 | `-max-regression`, `-alpha` | `5%`, `0.05` | The proof thresholds of `gate` |
 
-A suite file names a directory, an environment, a CPU list or several (`cpu_sets`), a niceness, `memory_max`, `timeout_s`, the warm-up and run counts and the commands; a command may set `ok_exit`, `cold_runs` with `reset` paths or a `reset_cmd`. `${VAR}` is expanded from the environment and an unset one is an error.
+`-metric` of `compare` and `run` picks the metrics: `wall`, `cpu`, `rss`, and the hardware counters `instructions`, `cycles`, `branch-misses` read through `perf stat` (see [docs/methodology.md](docs/methodology.md)); there is no fallback to time when `perf` or the PMU is missing.
+
+A suite file names a directory, an environment, a CPU list or several (`cpu_sets`), a niceness, `memory_max`, `timeout_s`, `counters`, the warm-up and run counts and the commands; a command may set `ok_exit`, `cold_runs` with `reset` paths or a `reset_cmd`. `${VAR}` is expanded from the environment and an unset one is an error.
 
 <a id="development-and-tests"></a>
 
