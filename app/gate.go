@@ -14,7 +14,7 @@ import (
 	"github.com/versatile-sh/bench-engine/historyfile"
 )
 
-func gateCmd(args []string, out, errOut io.Writer) error {
+func gateCmd(env Env, args []string, out, errOut io.Writer) error {
 	fs := newFlags("gate", errOut)
 	file := fs.String("history", "", "history file")
 	baseline := fs.String("baseline", "", "session, run id or commit of the reference rows")
@@ -24,7 +24,17 @@ func gateCmd(args []string, out, errOut io.Writer) error {
 	seed := fs.Uint64("seed", 1, "seed of the bootstrap")
 	resamples := fs.Int("resamples", 10000, "bootstrap resamples")
 	format := fs.String("format", "text", "text or json")
+	suiteFile := fs.String("suite", "", "suite file whose policies apply")
+	var flagPolicies []string
+	fs.Func("policy", "metric=spec, repeatable: statistical, static:N, percentage:N%, z-score:N, ignore, with ,window=N and ,min-sample=N", func(v string) error {
+		flagPolicies = append(flagPolicies, v)
+		return nil
+	})
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	pols, err := loadPolicies(env, *suiteFile, flagPolicies)
+	if err != nil {
 		return err
 	}
 	reg, err := parseFraction(*maxReg)
@@ -39,7 +49,7 @@ func gateCmd(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	o := verdict.Options{MaxRegression: reg, Alpha: *alpha, Resamples: *resamples, Seed: *seed}
-	rep, err := gate.Evaluate(rows, *baseline, *current, o)
+	rep, err := gate.Evaluate(rows, *baseline, *current, o, pols)
 	if err != nil {
 		return err
 	}
@@ -61,11 +71,14 @@ func printGate(out io.Writer, rep gate.Report, o verdict.Options) {
 	for _, e := range rep.Entries {
 		tests += len(e.Results)
 	}
-	fmt.Fprintf(out, "baseline %s, current %s\nproof: regression when B/A > %.3f, the 95%% bootstrap CI excludes it and the Holm-corrected Mann-Whitney p < %g (%d tests corrected together); otherwise no significant change\n", rep.Baseline, rep.Current, o.Threshold(), o.Alpha, tests)
+	fmt.Fprintf(out, "baseline %s, current %s\nproof: where no policy applies, regression when B/A > %.3f, the 95%% bootstrap CI excludes it and the Holm-corrected Mann-Whitney p < %g (%d tests corrected together); otherwise no significant change\n", rep.Baseline, rep.Current, o.Threshold(), o.Alpha, tests)
 	for _, e := range rep.Entries {
 		fmt.Fprintf(out, "\n%s\n", e.Key)
 		for _, r := range e.Results {
 			fmt.Fprintf(out, "  %s\n", r.Describe())
+		}
+		for _, c := range e.Checks {
+			fmt.Fprintf(out, "  %s: %s: policy %s: %s\n", c.Name, c.Class, c.Policy, c.Detail)
 		}
 	}
 	for _, k := range rep.Missing {

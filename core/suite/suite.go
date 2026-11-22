@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/versatile-sh/bench-engine/core/policy"
 	"github.com/versatile-sh/bench-engine/schema"
 )
 
@@ -23,6 +24,11 @@ func Parse(raw []byte, baseDir string, lookup func(string) (string, bool)) (sche
 	}
 	if len(s.Commands) == 0 || s.Runs < 1 {
 		return schema.Suite{}, errors.New("a suite needs commands and runs >= 1")
+	}
+	for metric, spec := range s.Policies {
+		if _, err := policy.Parse(spec); err != nil {
+			return schema.Suite{}, fmt.Errorf("policies.%s: %w", metric, err)
+		}
 	}
 	if !filepath.IsAbs(s.Dir) {
 		s.Dir = filepath.Join(baseDir, s.Dir)

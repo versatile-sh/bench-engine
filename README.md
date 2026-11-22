@@ -82,6 +82,7 @@ The output ends with one verdict line per metric, for example `wall_s: regressio
 bench run -history bench/history.jsonl -session main bench/suite.json
 bench run -history bench/history.jsonl -session pr-1 bench/suite.json
 bench gate -history bench/history.jsonl -baseline main -current pr-1 -max-regression 5%
+bench gate -history bench/history.jsonl -baseline main -current pr-1 -policy instructions=static:2.1e9 -policy wall=z-score:3,window=30,min-sample=10
 bench history -file bench/history.jsonl
 bench detect results.csv
 bench compare -metric instructions -a "./old" -b "./new"
@@ -106,6 +107,7 @@ Exit status: 0 ok, 1 regression proven, 2 error. How a project adopts it: [docs/
 | `-history` | none | History file to append rows to |
 | `-metrics-file` | none | Prometheus text file of the rows |
 | `-max-regression`, `-alpha` | `5%`, `0.05` | The proof thresholds of `gate` |
+| `-policy`, `-suite` | none | Per-metric policies of `gate`: `static`, `percentage`, `z-score`, `ignore`, `window`, `min-sample`; the proof rule stays the default |
 
 `-metric` of `compare` and `run` picks the metrics: `wall`, `cpu`, `rss`, and the hardware counters `instructions`, `cycles`, `branch-misses` read through `perf stat` (see [docs/methodology.md](docs/methodology.md)); there is no fallback to time when `perf` or the PMU is missing.
 

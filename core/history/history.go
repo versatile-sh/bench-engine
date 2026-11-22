@@ -113,5 +113,22 @@ func Latest(rows []schema.Row, selector string) []schema.Row {
 	return out
 }
 
+// Before returns the rows of one key that precede the last row matching the selector, oldest first: the history a policy compares it with.
+func Before(rows []schema.Row, key, selector string) []schema.Row {
+	end := -1
+	for i, r := range rows {
+		if Match(r, selector) && Key(r) == key {
+			end = i
+		}
+	}
+	var out []schema.Row
+	for _, r := range rows[:max(end, 0)] {
+		if Key(r) == key && !Match(r, selector) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // Round4 rounds to four decimals so history lines stay short and stable.
 func Round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }

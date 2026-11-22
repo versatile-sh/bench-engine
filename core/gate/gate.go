@@ -4,17 +4,20 @@ package gate
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/versatile-sh/bench-engine/core/history"
+	"github.com/versatile-sh/bench-engine/core/policy"
 	"github.com/versatile-sh/bench-engine/core/sample"
 	"github.com/versatile-sh/bench-engine/core/verdict"
 	"github.com/versatile-sh/bench-engine/schema"
 )
 
-// Entry is the evidence for one measured key: every metric that both rows carry.
+// Entry is the evidence for one measured key: the proof rule on every statistical metric both rows carry, and the policy checks of the others.
 type Entry struct {
 	Key     string           `json:"key"`
 	Results []verdict.Result `json:"results"`
+	Checks  []policy.Outcome `json:"checks,omitempty"`
 }
 
 // Report is the decision of a gate: every entry, what had no counterpart, and whether it fails.
@@ -27,7 +30,8 @@ type Report struct {
 }
 
 // Evaluate compares the rows of the current selection with the baseline one, key by key, with one Holm correction across every metric tested.
-func Evaluate(rows []schema.Row, baseline, current string, o verdict.Options) (Report, error) {
+// A metric with a policy other than statistical in pols is judged by it against the history before the current rows instead.
+func Evaluate(rows []schema.Row, baseline, current string, o verdict.Options, pols map[string]policy.Policy) (Report, error) {
 	base, cur := history.Latest(rows, baseline), history.Latest(rows, current)
 	if len(base) == 0 {
 		return Report{}, fmt.Errorf("no history rows match baseline %q", baseline)
@@ -51,6 +55,12 @@ func Evaluate(rows []schema.Row, baseline, current string, o verdict.Options) (R
 		e := Entry{Key: k}
 		for _, m := range sample.All() {
 			sa, sb := m.Row(b), m.Row(c)
+			if p, ok := pols[m.Name]; ok && p.Kind != policy.Statistical {
+				if len(sb) > 0 {
+					e.Checks = append(e.Checks, p.Check(m.Name, sb, seriesOf(history.Before(rows, k, current), m)))
+				}
+				continue
+			}
 			if len(sa) == 0 || len(sb) == 0 {
 				continue
 			}
@@ -58,8 +68,9 @@ func Evaluate(rows []schema.Row, baseline, current string, o verdict.Options) (R
 		}
 		flat = append(flat, e.Results...)
 		rep.Entries = append(rep.Entries, e)
+		rep.Fail = rep.Fail || failing(e.Checks)
 	}
-	if len(flat) == 0 {
+	if len(flat) == 0 && !anyChecks(rep.Entries) {
 		return Report{}, errors.New("baseline and current share no measured key with samples")
 	}
 	verdict.Decide(flat, o)
@@ -72,4 +83,22 @@ func Evaluate(rows []schema.Row, baseline, current string, o verdict.Options) (R
 		}
 	}
 	return rep, nil
+}
+
+func seriesOf(rows []schema.Row, m sample.Metric) [][]float64 {
+	var out [][]float64
+	for _, r := range rows {
+		if s := m.Row(r); len(s) > 0 {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func failing(cs []policy.Outcome) bool {
+	return slices.ContainsFunc(cs, func(c policy.Outcome) bool { return c.Class == verdict.Regression })
+}
+
+func anyChecks(es []Entry) bool {
+	return slices.ContainsFunc(es, func(e Entry) bool { return len(e.Checks) > 0 })
 }

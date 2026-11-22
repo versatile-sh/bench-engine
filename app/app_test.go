@@ -253,3 +253,25 @@ func TestDoctorJSONAndAFailingPilotAreWarningsNotErrors(t *testing.T) {
 		t.Fatal("bad flags still fail")
 	}
 }
+
+func TestGateAppliesPoliciesFromFlagsAndFromTheSuite(t *testing.T) {
+	h := historyWith(t, 1, 1.3)
+	out, _, err := run(t, env(t, ""), "gate", "-history", h, "-baseline", "base", "-current", "cur", "-policy", "wall=ignore", "-policy", "cpu=ignore", "-policy", "rss=ignore")
+	if err != nil || !strings.Contains(out, "ignored") || !strings.Contains(out, "decision: PASS") {
+		t.Fatalf("err=%v\n%s", err, out)
+	}
+	s := suiteFile(t, `{"name":"s","runs":1,"commands":[{"name":"c","argv":["true"]}],"policies":{"wall_s":"static:0.5"}}`)
+	out, _, err = run(t, env(t, ""), "gate", "-history", h, "-baseline", "base", "-current", "cur", "-suite", s, "-policy", "cpu_s=ignore", "-policy", "rss=ignore")
+	if !errors.Is(err, app.ErrRegression) || !strings.Contains(out, "policy static:0.5") {
+		t.Fatalf("err=%v\n%s", err, out)
+	}
+	for _, bad := range []string{"wall", "joules=ignore", "wall=fast", "wall,cpu=ignore"} {
+		if _, _, err := run(t, env(t, ""), "gate", "-history", h, "-baseline", "base", "-current", "cur", "-policy", bad); err == nil {
+			t.Errorf("-policy %q accepted", bad)
+		}
+	}
+	badSuite := suiteFile(t, `{"name":"s","runs":1,"commands":[{"name":"c","argv":["true"]}],"policies":{"wall_s":"static"}}`)
+	if _, _, err := run(t, env(t, ""), "gate", "-history", h, "-baseline", "base", "-current", "cur", "-suite", badSuite); err == nil {
+		t.Error("a bad suite policy must be rejected")
+	}
+}

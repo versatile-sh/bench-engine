@@ -20,6 +20,7 @@ const (
 	NoChange    Class = "no significant change"
 
 	Insufficient Class = "insufficient samples"
+	Ignored      Class = "ignored"
 )
 
 // MinSamples is the fewest samples per side a verdict is given on, the floor Google Benchmark's compare tool also states.

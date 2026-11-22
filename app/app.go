@@ -35,7 +35,7 @@ var ErrRegression = errors.New("regression proven")
 const usage = `usage:
   bench run [-metric instructions,cycles,branch-misses] [-out dir] [-history file] [-session id] [-commit sha] suite.json
   bench compare -a "cmd A" -b "cmd B" [-metric wall,cpu,rss|instructions,cycles,branch-misses] [-runs N] [-warmup W] [-cpus 0-3] [-memory 8G] [-seed S] [-history file] [-format text|json]
-  bench gate -history file -baseline <session|commit> -current <session|commit> [-max-regression 5%] [-alpha 0.05] [-format text|json]
+  bench gate -history file -baseline <session|commit> -current <session|commit> [-max-regression 5%] [-alpha 0.05] [-policy metric=spec]... [-suite suite.json] [-format text|json]
   bench history -file f [-format table|json]
   bench detect [file.csv]
   bench doctor [-cpus 0-3] [-cmd "seq 1 300000"] [-runs 10] [-cv-warn 5%] [-no-pilot] [-format text|json]
@@ -68,7 +68,7 @@ func Run(env Env, args []string, out, errOut io.Writer) error {
 	case "compare":
 		return compareCmd(env, args[1:], out, errOut)
 	case "gate":
-		return gateCmd(args[1:], out, errOut)
+		return gateCmd(env, args[1:], out, errOut)
 	case "history":
 		return historyCmd(args[1:], out, errOut)
 	case "doctor":

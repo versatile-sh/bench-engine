@@ -19,18 +19,19 @@ type Sample struct {
 
 // Suite is a benchmark file: commands run one after another in one directory, each warmed up then measured.
 type Suite struct {
-	Name     string    `json:"name"`
-	Dir      string    `json:"dir"`
-	Env      []string  `json:"env"`
-	CPUs     string    `json:"cpus"`
-	CPUSets  []string  `json:"cpu_sets"`
-	Memory   string    `json:"memory_max"`
-	Timeout  int       `json:"timeout_s"`
-	Nice     int       `json:"nice"`
-	Counters []string  `json:"counters"`
-	Warmup   int       `json:"warmup"`
-	Runs     int       `json:"runs"`
-	Commands []Command `json:"commands"`
+	Name     string            `json:"name"`
+	Dir      string            `json:"dir"`
+	Env      []string          `json:"env"`
+	CPUs     string            `json:"cpus"`
+	CPUSets  []string          `json:"cpu_sets"`
+	Memory   string            `json:"memory_max"`
+	Timeout  int               `json:"timeout_s"`
+	Nice     int               `json:"nice"`
+	Counters []string          `json:"counters"`
+	Policies map[string]string `json:"policies"`
+	Warmup   int               `json:"warmup"`
+	Runs     int               `json:"runs"`
+	Commands []Command         `json:"commands"`
 }
 
 // Command is one measured tool: its argv, the paths deleted and the reset_cmd run before its cold runs, how many cold runs, its tier and its accepted exits.

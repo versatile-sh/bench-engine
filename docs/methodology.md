@@ -27,6 +27,22 @@ For each metric (wall time, CPU time, peak memory; lower is better), A is the re
 | Multiple tests | Holm-Bonferroni across every metric and target tested in one run; the adjusted p is what the verdict uses and what is printed next to the raw one |
 | Minimum detectable effect | 1.2533 * (1.96 + 0.84) * sigma/median * sqrt(1/n1 + 1/n2), with sigma = 1.4826 * MAD of the reference sample: a rough two-sided 5% test with 80% power under a normal approximation |
 
+## Threshold policies
+
+The proof rule is the default policy of every metric, called `statistical`. `bench gate` can hold a metric to another policy, in Bencher's vocabulary, with `-policy metric=spec` (repeatable) or the `policies` map of a suite file read with `-suite`; a flag overrides the suite. A spec is `kind[:limit][,window=N][,min-sample=N]`:
+
+| Spec | Judges | Regression when |
+|---|---|---|
+| `statistical` | the proof rule against the baseline session | the rule above |
+| `static:L` | the median of the current samples | median > L (the unit of the metric); exact, so suited to instruction counts and sizes |
+| `percentage:P%` | the median against the mean of the history points | median > mean * (1 + P/100); an improvement below mean * (1 - P/100) |
+| `z-score:Z` | the median against the mean and the sample standard deviation of the history points | z > Z; an improvement below -Z; a flat history makes any rise infinite sigmas |
+| `ignore` | nothing: the metric is recorded and reported, never judged | never |
+| `window=N` | modifier: only the last N history points feed the policy (default all) | |
+| `min-sample=N` | modifier: the fewest history points (samples, for `static`) before the policy judges; below it the answer is `insufficient samples` | |
+
+The history points of a key are the rows of the same tool, target, mode and CPU set that precede the last current row in the file, each reduced to the median of its raw samples. `percentage` needs one point and `z-score` two, more with `min-sample`. A policy replaces the proof rule for its metric only, is outside the Holm family, and the nine-sample floor does not apply to it: a static limit on an instruction count is a legitimate verdict on one sample. Policies apply to `gate`; `compare` always uses the proof rule. Names accept the aliases of `-metric` (`wall`, `cpu`, `rss`, `instructions`, `cycles`, `branch-misses`). The same spec string is the intended form of a per-metric expectation wherever a runner declares one.
+
 ## Outliers
 
 Every result reports the values outside the Tukey fences of each sample: mild beyond 1.5 and severe beyond 3 interquartile ranges from the quartiles (linear interpolation, as Criterion.rs does). They are flagged and kept: the median, the bootstrap and the rank test are already robust to them, and dropping a slow run is a decision the reader should make.
