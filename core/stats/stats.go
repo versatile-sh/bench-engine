@@ -279,3 +279,24 @@ func MinDetectableEffect(a []float64, n1, n2 int) float64 {
 	sigma := 1.4826 * Median(dev)
 	return 1.2533141373155003 * (Z95 + zPower80) * sigma / math.Abs(m) * math.Sqrt(1/float64(n1)+1/float64(n2))
 }
+
+// CV is the coefficient of variation: the sample standard deviation (n-1) over the mean; NaN for fewer than two values or a zero mean.
+func CV(xs []float64) float64 {
+	n := float64(len(xs))
+	if n < 2 {
+		return math.NaN()
+	}
+	var sum float64
+	for _, x := range xs {
+		sum += x
+	}
+	mean := sum / n
+	var ss float64
+	for _, x := range xs {
+		ss += (x - mean) * (x - mean)
+	}
+	if mean == 0 {
+		return math.NaN()
+	}
+	return math.Sqrt(ss/(n-1)) / mean
+}

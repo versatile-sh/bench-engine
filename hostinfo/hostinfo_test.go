@@ -38,3 +38,25 @@ func TestReadLeavesMissingFieldsEmpty(t *testing.T) {
 		t.Fatalf("%+v", env)
 	}
 }
+
+func TestFactsReadTheTuningFiles(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "powersave\n")
+	put(t, root, "sys/devices/system/cpu/cpufreq/boost", "1\n")
+	put(t, root, "sys/devices/system/cpu/smt/active", "0\n")
+	put(t, root, "proc/sys/kernel/randomize_va_space", "2\n")
+	put(t, root, "proc/sys/kernel/perf_event_paranoid", "2\n")
+	put(t, root, "proc/meminfo", "MemTotal: 10 kB\nMemAvailable:    2048 kB\n")
+	f := hostinfo.Reader{Root: root}.Facts("0-3")
+	if f.Governor != "powersave" || f.Boost != "on" || f.SMT != "off" || f.ASLR != "2" || f.Paranoid != "2" || f.MemAvailKiB != 2048 || f.MeasuredCPUs != "0-3" {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func TestFactsReadIntelNoTurboInverted(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "sys/devices/system/cpu/intel_pstate/no_turbo", "1\n")
+	if f := (hostinfo.Reader{Root: root}).Facts(""); f.Boost != "off" {
+		t.Fatalf("Boost = %q", f.Boost)
+	}
+}

@@ -81,3 +81,15 @@ func TestAcceptsDefaultsToZeroAndOne(t *testing.T) {
 		t.Fatal("ok_exit ignored")
 	}
 }
+
+func TestContainsReadsTasksetLists(t *testing.T) {
+	for _, c := range []struct {
+		list string
+		n    int
+		want bool
+	}{{"0-3", 0, true}, {"4-7,12-15", 0, false}, {"4-7,12-15", 13, true}, {"2", 2, true}, {"2", 3, false}, {"", 0, true}, {"x", 0, false}} {
+		if got := suite.Contains(c.list, c.n); got != c.want {
+			t.Errorf("Contains(%q, %d) = %v", c.list, c.n, got)
+		}
+	}
+}

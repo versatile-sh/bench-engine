@@ -38,6 +38,7 @@ const usage = `usage:
   bench gate -history file -baseline <session|commit> -current <session|commit> [-max-regression 5%] [-alpha 0.05] [-format text|json]
   bench history -file f [-format table|json]
   bench detect [file.csv]
+  bench doctor [-cpus 0-3] [-cmd "seq 1 300000"] [-runs 10] [-cv-warn 5%] [-no-pilot] [-format text|json]
 measuring commands also take: [-lock path] [-lock-wait 30m] [-min-mem 10G] [-log file]
   [-metrics-file file]
 exit status: 0 ok, 1 regression proven, 2 error`
@@ -70,6 +71,8 @@ func Run(env Env, args []string, out, errOut io.Writer) error {
 		return gateCmd(args[1:], out, errOut)
 	case "history":
 		return historyCmd(args[1:], out, errOut)
+	case "doctor":
+		return doctorCmd(env, args[1:], out, errOut)
 	case "detect":
 		return detectCmd(env, args[1:], out, errOut)
 	}

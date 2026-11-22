@@ -301,3 +301,12 @@ func TestBootstrapMedianCIBracketsTheMedian(t *testing.T) {
 		t.Fatal("same seed gave another interval")
 	}
 }
+
+func TestCVIsTheSampleDeviationOverTheMean(t *testing.T) {
+	if got := stats.CV([]float64{1, 2, 3}); math.Abs(got-0.5) > 1e-12 {
+		t.Fatalf("CV = %v, want 0.5", got)
+	}
+	if !math.IsNaN(stats.CV([]float64{4})) || !math.IsNaN(stats.CV([]float64{-1, 1})) {
+		t.Fatal("CV of one value or a zero mean is NaN")
+	}
+}

@@ -52,6 +52,25 @@ func Threads(cpus string) int {
 	return n
 }
 
+// Contains reports whether a taskset list such as "0-3" or "0,2" holds the CPU n; an empty list means every CPU.
+func Contains(cpus string, n int) bool {
+	if strings.TrimSpace(cpus) == "" {
+		return true
+	}
+	for _, part := range strings.Split(cpus, ",") {
+		lo, hi, isRange := strings.Cut(part, "-")
+		a, errA := strconv.Atoi(strings.TrimSpace(lo))
+		b, errB := strconv.Atoi(strings.TrimSpace(hi))
+		if errA != nil || (isRange && errB != nil) || !isRange {
+			b = a
+		}
+		if errA == nil && n >= a && n <= b {
+			return true
+		}
+	}
+	return false
+}
+
 // Wrap prefixes argv with the memory ceiling, the CPU pinning and the niceness, so every child inherits the same budget.
 func Wrap(s schema.Suite, cpus string, argv []string) []string {
 	var out []string

@@ -227,3 +227,29 @@ func TestCompareAndRunWriteAPrometheusTextFile(t *testing.T) {
 		t.Fatalf("%s", m)
 	}
 }
+
+func TestDoctorAlwaysExitsZeroAndReportsFindings(t *testing.T) {
+	out, errOut, err := run(t, env(t, ""), "doctor", "-lock", "", "-log", "", "-runs", "3", "-cpus", "", "-cv-warn", "100000%")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	for _, want := range []string{"governor", "ASLR", "CPU 0", "perf_event_paranoid", "load average", "available memory", "pilot run", "doctor always exits 0"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestDoctorJSONAndAFailingPilotAreWarningsNotErrors(t *testing.T) {
+	out, _, err := run(t, env(t, ""), "doctor", "-lock", "", "-log", "", "-cpus", "", "-cmd", "definitely-not-a-command-x", "-format", "json")
+	var rep struct {
+		Findings []struct{ Name, Status string }
+		Warnings int
+	}
+	if err != nil || json.Unmarshal([]byte(out), &rep) != nil || rep.Warnings < 1 {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, _, err := run(t, env(t, ""), "doctor", "-no-pilot", "-runs", "1"); err == nil {
+		t.Fatal("bad flags still fail")
+	}
+}
