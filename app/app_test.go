@@ -275,3 +275,45 @@ func TestGateAppliesPoliciesFromFlagsAndFromTheSuite(t *testing.T) {
 		t.Error("a bad suite policy must be rejected")
 	}
 }
+
+func stepHistory(t *testing.T) string {
+	t.Helper()
+	var rows []schema.Row
+	for i := range 40 {
+		level := 1.0
+		if i >= 25 {
+			level = 1.5
+		}
+		jitter := float64(i*7%5) / 100
+		w := []float64{level + jitter, level + jitter + 0.01, level + jitter - 0.01}
+		rows = append(rows, schema.Row{
+			Date: "2026-11-22", RunID: "r", Session: "s" + string(rune('A'+i/26)) + string(rune('a'+i%26)), Commit: "c0000" + string(rune('a'+i%26)) + string(rune('0'+i/26)), Tool: "t", Target: "x", Mode: "warm",
+			Runs: 3, MedianS: level, WallS: w, Source: "bench run",
+		})
+	}
+	p := filepath.Join(t.TempDir(), "h.jsonl")
+	if err := (historyfile.Store{Path: p}).Append(rows...); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestChangesPrintsTheChangePointWithItsCommitAndMagnitude(t *testing.T) {
+	out, _, err := run(t, env(t, ""), "changes", "-history", stepHistory(t), "-metric", "wall", "-target", "x")
+	if err != nil || !strings.Contains(out, "change at point 25") || !strings.Contains(out, "slower") || !strings.Contains(out, "commit c0000z0") {
+		t.Fatalf("err=%v\n%s", err, out)
+	}
+	js, _, err := run(t, env(t, ""), "changes", "-history", stepHistory(t), "-target", "x", "-format", "json")
+	var rep []struct {
+		Points  int
+		Changes []struct{ Index int }
+	}
+	if err != nil || json.Unmarshal([]byte(js), &rep) != nil || len(rep) != 1 || rep[0].Points != 40 || len(rep[0].Changes) != 1 || rep[0].Changes[0].Index != 25 {
+		t.Fatalf("err=%v\n%s", err, js)
+	}
+	for _, args := range [][]string{{"changes", "-history", stepHistory(t)}, {"changes", "-history", stepHistory(t), "-target", "nope"}, {"changes", "-history", stepHistory(t), "-target", "x", "-metric", "instructions"}} {
+		if _, _, err := run(t, env(t, ""), args...); err == nil {
+			t.Errorf("%v accepted", args)
+		}
+	}
+}
