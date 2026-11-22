@@ -1,0 +1,5 @@
+/.claude/
+/bench
+*.test
+*.out
+/docs/assets/src/node_modules/

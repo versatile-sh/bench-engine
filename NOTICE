@@ -1,0 +1,7 @@
+bench-engine
+Copyright (c) 2026 Versatile (versatile.sh). MIT License, see LICENSE.
+
+The measurement runner (process-group kill, rusage reading, cgroup and CPU-pinning wrap, suite format with ok_exit, cold_runs and reset_cmd),
+the statistics (bootstrap interval of a ratio of medians, Mann-Whitney U, Wilson interval, McNemar) with their reference tests, and the
+interleaved A/B comparison are extracted from go-versatile (https://github.com/versatile-sh/go-versatile, main), same owner, MIT License,
+Copyright (c) 2026 Versatile (versatile.sh), and adapted to the port/core/service layout of this repository.

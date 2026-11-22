@@ -1,0 +1,146 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/versatile-sh/bench-engine/core/sample"
+	"github.com/versatile-sh/bench-engine/core/verdict"
+	"github.com/versatile-sh/bench-engine/historyfile"
+	"github.com/versatile-sh/bench-engine/schema"
+	"github.com/versatile-sh/bench-engine/service"
+)
+
+func contextOf() context.Context { return context.Background() }
+
+func compareCmd(env Env, args []string, out, errOut io.Writer) error {
+	fs := newFlags("compare", errOut)
+	var mf measureFlags
+	mf.bind(fs, env)
+	runs := fs.Int("runs", 10, "measured runs of each command")
+	warmup := fs.Int("warmup", 1, "discarded warm-up runs of each command")
+	cpus := fs.String("cpus", "0-3", "taskset CPU list, empty for none")
+	memory := fs.String("memory", "8G", "MemoryMax of the scope each run executes in, empty for none")
+	resamples := fs.Int("resamples", 10000, "bootstrap resamples")
+	maxReg := fs.String("max-regression", "0", "slowdown of B tolerated before it counts as a regression, such as 5%")
+	alpha := fs.Float64("alpha", 0.05, "significance level, Holm-corrected across the metrics")
+	okExit := fs.String("ok-exit", "0,1", "comma-separated exit codes that count as a valid run")
+	cmdA := fs.String("a", "", "command A, the reference")
+	cmdB := fs.String("b", "", "command B, the candidate")
+	dir := fs.String("dir", ".", "directory both commands run in")
+	tsv := fs.String("out", "", "file for the raw runs as TSV")
+	format := fs.String("format", "text", "text or json")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	argvA, argvB := strings.Fields(*cmdA), strings.Fields(*cmdB)
+	reg, err := parseFraction(*maxReg)
+	if err != nil {
+		return err
+	}
+	if len(argvA) == 0 || len(argvB) == 0 || *runs < 1 || *resamples < 10000 || (*format != "text" && *format != "json") {
+		return errors.New("compare needs -a and -b commands, -runs >= 1, -resamples >= 10000 and -format text or json")
+	}
+	ok, err := parseExits(*okExit)
+	if err != nil {
+		return err
+	}
+	ctx := contextOf()
+	inv, err := mf.start(ctx, env, "compare", "compare", "bench compare")
+	if err != nil {
+		return err
+	}
+	defer inv.finish(ctx)
+	s := schema.Suite{Name: "compare", Dir: *dir, CPUs: *cpus, Memory: *memory, Nice: 19}
+	cmds := [2]schema.Command{{Name: "A", Argv: argvA, OkExit: ok}, {Name: "B", Argv: argvB, OkExit: ok}}
+	cmp, err := inv.engine.Compare(ctx, s, cmds, service.CompareOptions{Runs: *runs, Warmup: *warmup, CPUs: *cpus})
+	if *tsv != "" {
+		if werr := os.WriteFile(*tsv, []byte(rawTSV(cmp)), 0o600); werr != nil {
+			return werr
+		}
+	}
+	if err != nil {
+		return err
+	}
+	o := verdict.Options{MaxRegression: reg, Alpha: *alpha, Resamples: *resamples, Seed: mf.seed}
+	results := evaluate(cmp, o)
+	inv.engine.Log.InfoContext(ctx, "verdict", "results", results)
+	if mf.history != "" {
+		inv.meta.Note = fmt.Sprintf("A: %s | B: %s", *cmdA, *cmdB)
+		if err := (historyfile.Store{Path: mf.history}).Append(service.CompareRows(inv.meta, [2]string{"A", "B"}, *cpus, cmp)...); err != nil {
+			return err
+		}
+	}
+	rows := service.CompareRows(inv.meta, [2]string{"A", "B"}, *cpus, cmp)
+	if err := mf.exportMetrics(rows); err != nil {
+		return err
+	}
+	if *format == "json" {
+		return json.NewEncoder(out).Encode(struct {
+			RunID   string           `json:"run_id"`
+			A       string           `json:"a"`
+			B       string           `json:"b"`
+			Runs    [2]int           `json:"runs"`
+			Results []verdict.Result `json:"results"`
+		}{inv.meta.RunID, *cmdA, *cmdB, [2]int{len(cmp.Valid[0]), len(cmp.Valid[1])}, results})
+	}
+	printCompare(out, *cmdA, *cmdB, cmp, results, o, *cpus, *warmup)
+	return nil
+}
+
+func evaluate(cmp service.Comparison, o verdict.Options) []verdict.Result {
+	var rs []verdict.Result
+	for _, m := range sample.Metrics {
+		rs = append(rs, verdict.Evaluate(m.Name, sample.Values(cmp.Valid[0], m), sample.Values(cmp.Valid[1], m), o))
+	}
+	verdict.Decide(rs, o)
+	return rs
+}
+
+func printCompare(out io.Writer, a, b string, cmp service.Comparison, rs []verdict.Result, o verdict.Options, cpus string, warmup int) {
+	fmt.Fprintf(out, "A (reference): %s\nB (candidate): %s\nruns: A=%d B=%d, interleaved ABAB, warm-up %d, cpus %q, seed %d, resamples %d\n", a, b, len(cmp.Valid[0]), len(cmp.Valid[1]), warmup, cpus, o.Seed, o.Resamples)
+	fmt.Fprintf(out, "proof: a change counts only when the 95%% bootstrap CI of B/A excludes %.3f and the Holm-corrected Mann-Whitney p < %g; otherwise the answer is no significant change\n\n", o.Threshold(), o.Alpha)
+	fmt.Fprintf(out, "%-11s %12s %12s %9s %22s %9s %9s\n", "metric", "A median", "B median", "B/A", "95% CI", "p", "Holm p")
+	for _, r := range rs {
+		fmt.Fprintf(out, "%-11s %12.4g %12.4g %9.3f %22s %9s %9s\n", r.Name, r.MedianA, r.MedianB, r.Ratio, fmt.Sprintf("[%.3f, %.3f]", r.Lo, r.Hi), pText(r.P), pText(r.PAdj))
+	}
+	fmt.Fprintf(out, "\nHolm-Bonferroni correction across %d metrics. Regression means B is worse than A.\n", len(rs))
+	for _, r := range rs {
+		fmt.Fprintln(out, r.Describe())
+	}
+}
+
+func pText(p float64) string {
+	if p < 0.001 {
+		return "< 0.001"
+	}
+	return fmt.Sprintf("%.3f", p)
+}
+
+func rawTSV(cmp service.Comparison) string {
+	var sb strings.Builder
+	sb.WriteString("run\ttool\twall_s\tuser_s\tsys_s\tcpu_s\tmaxrss_kib\texit\n")
+	for _, r := range cmp.Runs {
+		sm := r.Sample
+		fmt.Fprintf(&sb, "%d\t%s\t%.3f\t%.2f\t%.2f\t%.3f\t%d\t%d\n", r.Index, r.Tool, sm.Wall.Seconds(), sm.User.Seconds(), sm.Sys.Seconds(), (sm.User + sm.Sys).Seconds(), sm.MaxRSSKiB, sm.Exit)
+	}
+	return sb.String()
+}
+
+func parseExits(list string) ([]int, error) {
+	var out []int
+	for _, f := range strings.Split(list, ",") {
+		n, err := strconv.Atoi(strings.TrimSpace(f))
+		if err != nil {
+			return nil, fmt.Errorf("-ok-exit %q: %w", list, err)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
