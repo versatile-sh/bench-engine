@@ -34,3 +34,29 @@ func TestValuesReadsEveryMetric(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectResolvesAliasesAndRejectsUnknownNames(t *testing.T) {
+	got, err := sample.Select("wall, branch-misses,instructions,wall")
+	if err != nil || len(got) != 3 || got[0].Name != "wall_s" || got[1].Name != "branch_misses" || got[2].Name != "instructions" {
+		t.Fatalf("Select = %v, %v", got, err)
+	}
+	if def, _ := sample.Select(""); len(def) != 3 || def[2].Name != "maxrss_kib" {
+		t.Fatalf("default = %v", def)
+	}
+	if _, err := sample.Select("joules"); err == nil {
+		t.Fatal("unknown metric accepted")
+	}
+	if names := sample.CounterNames(got); len(names) != 2 || names[0] != "branch_misses" {
+		t.Fatalf("CounterNames = %v", names)
+	}
+}
+
+func TestCounterMetricsReadSamplesAndRows(t *testing.T) {
+	m, _ := sample.Select("cycles")
+	if v := sample.Values([]schema.Sample{{Counters: map[string]int64{"cycles": 5}}}, m[0]); v[0] != 5 {
+		t.Fatalf("Values = %v", v)
+	}
+	if r := m[0].Row(schema.Row{Counters: map[string][]float64{"cycles": {5, 6}}}); len(r) != 2 {
+		t.Fatalf("Row = %v", r)
+	}
+}

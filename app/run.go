@@ -18,6 +18,7 @@ func runCmd(env Env, args []string, out, errOut io.Writer) error {
 	var mf measureFlags
 	mf.bind(fs, env)
 	outDir := fs.String("out", "", "directory for the last output of every command")
+	metricList := fs.String("metric", "", "hardware counters to record besides the time metrics: instructions, cycles, branch-misses")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -31,6 +32,13 @@ func runCmd(env Env, args []string, out, errOut io.Writer) error {
 	s, err := suite.Parse(raw, filepath.Dir(fs.Arg(0)), env.Lookup)
 	if err != nil {
 		return fmt.Errorf("%s: %w", fs.Arg(0), err)
+	}
+	selected, err := sample.Select(*metricList)
+	if err != nil {
+		return err
+	}
+	if names := sample.CounterNames(selected); len(names) > 0 {
+		s.Counters = names
 	}
 	ctx := contextOf()
 	inv, err := mf.start(ctx, env, "run", s.Name, "bench run")

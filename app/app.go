@@ -20,6 +20,7 @@ import (
 	"github.com/versatile-sh/bench-engine/flock"
 	"github.com/versatile-sh/bench-engine/hostinfo"
 	"github.com/versatile-sh/bench-engine/meminfo"
+	"github.com/versatile-sh/bench-engine/perfstat"
 	"github.com/versatile-sh/bench-engine/port"
 	"github.com/versatile-sh/bench-engine/process"
 	"github.com/versatile-sh/bench-engine/service"
@@ -32,8 +33,8 @@ const Version = "0.1.0"
 var ErrRegression = errors.New("regression proven")
 
 const usage = `usage:
-  bench run [-out dir] [-history file] [-session id] [-commit sha] suite.json
-  bench compare -a "cmd A" -b "cmd B" [-runs N] [-warmup W] [-cpus 0-3] [-memory 8G] [-seed S] [-history file] [-format text|json]
+  bench run [-metric instructions,cycles,branch-misses] [-out dir] [-history file] [-session id] [-commit sha] suite.json
+  bench compare -a "cmd A" -b "cmd B" [-metric wall,cpu,rss|instructions,cycles,branch-misses] [-runs N] [-warmup W] [-cpus 0-3] [-memory 8G] [-seed S] [-history file] [-format text|json]
   bench gate -history file -baseline <session|commit> -current <session|commit> [-max-regression 5%] [-alpha 0.05] [-format text|json]
   bench history -file f [-format table|json]
   bench detect [file.csv]
@@ -119,6 +120,7 @@ func (m measureFlags) start(ctx context.Context, env Env, command, target, sourc
 	deps := service.Deps{
 		Runner:     process.Runner{Now: env.Now},
 		Gauge:      meminfo.Gauge{},
+		Counter:    perfstat.Counter{},
 		Log:        log,
 		RemoveAll:  os.RemoveAll,
 		Create:     func(p string) (io.WriteCloser, error) { return os.Create(p) },

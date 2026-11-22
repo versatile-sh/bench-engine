@@ -181,3 +181,58 @@ func TestRowsCarryTheRawSeriesRatioAndValidate(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+type counter struct {
+	totals map[string]int64
+	err    error
+	closed *int
+}
+
+func (c counter) Start([]string) (port.Counting, error) { return counting(c), nil }
+
+type counting counter
+
+func (c counting) Prefix() []string { return []string{"perf", "stat", "--"} }
+func (c counting) Read() (map[string]int64, error) {
+	return c.totals, c.err
+}
+func (c counting) Close() { *c.closed++ }
+
+func TestOnceCountsWithPerfInnermostAndKeepsTheTotals(t *testing.T) {
+	r := &script{run: func(int, port.Request) (schema.Sample, error) { return wall(1), nil }}
+	closed := 0
+	e := service.New(service.Deps{Runner: r, Counter: counter{totals: map[string]int64{"instructions": 99}, closed: &closed}})
+	sm, _, err := e.Once(t.Context(), schema.Suite{Nice: 19, Counters: []string{"instructions"}}, []string{"x"}, "0", nil)
+	if err != nil || sm.Counters["instructions"] != 99 || closed != 1 {
+		t.Fatalf("sm=%+v err=%v closed=%d", sm, err, closed)
+	}
+	if got := strings.Join(r.calls[0], " "); got != "taskset -c 0 nice -n 19 perf stat -- x" {
+		t.Fatalf("perf must sit inside taskset and nice: %s", got)
+	}
+}
+
+func TestOnceFailsInsteadOfDroppingARunWhenCountersAreUnreadable(t *testing.T) {
+	r := &script{run: func(int, port.Request) (schema.Sample, error) { return schema.Sample{Exit: 255}, nil }}
+	closed := 0
+	e := service.New(service.Deps{Runner: r, Counter: counter{err: errors.New("no PMU"), closed: &closed}})
+	if _, _, err := e.Once(t.Context(), schema.Suite{Counters: []string{"cycles"}}, []string{"x"}, "", nil); err == nil || !strings.Contains(err.Error(), "no PMU") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, _, err := service.New(service.Deps{Runner: r}).Once(t.Context(), schema.Suite{Counters: []string{"cycles"}}, []string{"x"}, "", nil); err == nil {
+		t.Fatal("counters without a counter must fail")
+	}
+}
+
+func TestRowsCarryTheCounterSeriesOnlyWhenEverySampleWasCounted(t *testing.T) {
+	counted := func(n int64) schema.Sample {
+		return schema.Sample{Wall: time.Second, Counters: map[string]int64{"instructions": n}}
+	}
+	m := service.Meta{Date: "2026-11-22", RunID: "r", Session: "s", Target: "t", Source: "bench run", Seed: 1}
+	row := service.Row(m, "x", "", "warm", "", []schema.Sample{counted(10), counted(20)})
+	if got := row.Counters["instructions"]; len(got) != 2 || got[1] != 20 || row.Counters["cycles"] != nil {
+		t.Fatalf("counters = %v", row.Counters)
+	}
+	if mixed := service.Row(m, "x", "", "warm", "", []schema.Sample{counted(10), wall(1)}); mixed.Counters != nil {
+		t.Fatalf("a partly counted series must not be recorded: %v", mixed.Counters)
+	}
+}

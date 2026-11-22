@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/versatile-sh/bench-engine/core/history"
+	"github.com/versatile-sh/bench-engine/core/sample"
 	"github.com/versatile-sh/bench-engine/core/verdict"
 	"github.com/versatile-sh/bench-engine/schema"
 )
@@ -23,17 +24,6 @@ type Report struct {
 	Entries  []Entry  `json:"entries"`
 	Missing  []string `json:"missing"`
 	Fail     bool     `json:"fail"`
-}
-
-type series struct {
-	name string
-	pick func(schema.Row) []float64
-}
-
-var metrics = []series{
-	{"wall_s", func(r schema.Row) []float64 { return r.WallS }},
-	{"cpu_s", func(r schema.Row) []float64 { return r.CPUSamplesS }},
-	{"maxrss_kib", func(r schema.Row) []float64 { return r.RSSKiB }},
 }
 
 // Evaluate compares the rows of the current selection with the baseline one, key by key, with one Holm correction across every metric tested.
@@ -59,12 +49,12 @@ func Evaluate(rows []schema.Row, baseline, current string, o verdict.Options) (R
 			continue
 		}
 		e := Entry{Key: k}
-		for _, m := range metrics {
-			sa, sb := m.pick(b), m.pick(c)
+		for _, m := range sample.All() {
+			sa, sb := m.Row(b), m.Row(c)
 			if len(sa) == 0 || len(sb) == 0 {
 				continue
 			}
-			e.Results = append(e.Results, verdict.Evaluate(m.name, sa, sb, o))
+			e.Results = append(e.Results, verdict.Evaluate(m.Name, sa, sb, o))
 		}
 		flat = append(flat, e.Results...)
 		rep.Entries = append(rep.Entries, e)

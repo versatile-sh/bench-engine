@@ -40,3 +40,15 @@ type History interface {
 	Append(rows ...schema.Row) error
 	Read() ([]schema.Row, error)
 }
+
+// Counter prepares hardware counting for a run: Start returns the counting of the given metrics or an error when the machine cannot count.
+type Counter interface {
+	Start(metrics []string) (Counting, error)
+}
+
+// Counting is one counted run: Prefix goes in front of the command, Read returns the totals after it ended and Close removes what Start made.
+type Counting interface {
+	Prefix() []string
+	Read() (map[string]int64, error)
+	Close()
+}

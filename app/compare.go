@@ -36,6 +36,7 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 	dir := fs.String("dir", ".", "directory both commands run in")
 	tsv := fs.String("out", "", "file for the raw runs as TSV")
 	format := fs.String("format", "text", "text or json")
+	metricList := fs.String("metric", "", "comma-separated metrics to test: wall, cpu, rss, instructions, cycles, branch-misses; default wall,cpu,rss")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -51,13 +52,17 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 	if err != nil {
 		return err
 	}
+	selected, err := sample.Select(*metricList)
+	if err != nil {
+		return err
+	}
 	ctx := contextOf()
 	inv, err := mf.start(ctx, env, "compare", "compare", "bench compare")
 	if err != nil {
 		return err
 	}
 	defer inv.finish(ctx)
-	s := schema.Suite{Name: "compare", Dir: *dir, CPUs: *cpus, Memory: *memory, Nice: 19}
+	s := schema.Suite{Name: "compare", Dir: *dir, CPUs: *cpus, Memory: *memory, Nice: 19, Counters: sample.CounterNames(selected)}
 	cmds := [2]schema.Command{{Name: "A", Argv: argvA, OkExit: ok}, {Name: "B", Argv: argvB, OkExit: ok}}
 	cmp, err := inv.engine.Compare(ctx, s, cmds, service.CompareOptions{Runs: *runs, Warmup: *warmup, CPUs: *cpus})
 	if *tsv != "" {
@@ -69,7 +74,7 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 		return err
 	}
 	o := verdict.Options{MaxRegression: reg, Alpha: *alpha, Resamples: *resamples, Seed: mf.seed}
-	results := evaluate(cmp, o)
+	results := evaluate(cmp, selected, o)
 	inv.engine.Log.InfoContext(ctx, "verdict", "results", results)
 	if mf.history != "" {
 		inv.meta.Note = fmt.Sprintf("A: %s | B: %s", *cmdA, *cmdB)
@@ -94,9 +99,9 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 	return nil
 }
 
-func evaluate(cmp service.Comparison, o verdict.Options) []verdict.Result {
+func evaluate(cmp service.Comparison, selected []sample.Metric, o verdict.Options) []verdict.Result {
 	var rs []verdict.Result
-	for _, m := range sample.Metrics {
+	for _, m := range selected {
 		rs = append(rs, verdict.Evaluate(m.Name, sample.Values(cmp.Valid[0], m), sample.Values(cmp.Valid[1], m), o))
 	}
 	verdict.Decide(rs, o)

@@ -2,6 +2,7 @@ package service
 
 import (
 	"math"
+	"slices"
 
 	"github.com/versatile-sh/bench-engine/core/history"
 	"github.com/versatile-sh/bench-engine/core/sample"
@@ -36,7 +37,7 @@ func Row(m Meta, tool, version, mode, cpus string, samples []schema.Sample) sche
 		}
 		return out
 	}
-	return schema.Row{
+	row := schema.Row{
 		Date: m.Date, RunID: m.RunID, Session: m.Session, Commit: m.Commit, Tool: tool, ToolVersion: version,
 		Target: m.Target, Mode: mode, CPUs: cpus, Runs: len(samples),
 		MedianS: history.Round4(stats.Median(wall)), MinS: history.Round4(stats.Min(wall)),
@@ -45,6 +46,19 @@ func Row(m Meta, tool, version, mode, cpus string, samples []schema.Sample) sche
 		WallS: round(wall), CPUSamplesS: round(cpu), RSSKiB: rss,
 		Env: m.Env, Source: m.Source, Note: m.Note,
 	}
+	for _, c := range sample.Counters {
+		if counted(samples, c.Name) {
+			if row.Counters == nil {
+				row.Counters = map[string][]float64{}
+			}
+			row.Counters[c.Name] = sample.Values(samples, c)
+		}
+	}
+	return row
+}
+
+func counted(samples []schema.Sample, name string) bool {
+	return len(samples) > 0 && !slices.ContainsFunc(samples, func(s schema.Sample) bool { _, ok := s.Counters[name]; return !ok })
 }
 
 // SuiteRows turns suite results into history rows: a warm row per command and CPU set, plus a cold row when cold runs exist.

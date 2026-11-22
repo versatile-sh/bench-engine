@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/versatile-sh/bench-engine/core/suite"
@@ -22,6 +24,7 @@ type Deps struct {
 	Runner     port.Runner
 	Lock       port.Locker
 	Gauge      port.Gauge
+	Counter    port.Counter
 	Log        *slog.Logger
 	RemoveAll  func(path string) error
 	Create     func(path string) (io.WriteCloser, error)
@@ -88,9 +91,20 @@ func (e Engine) checkMemory(ctx context.Context) error {
 }
 
 // Once runs argv wrapped for cpus under the suite budget, after the memory check; a run stopped by the suite timeout has Exit -9 and timedOut true.
+// When the suite asks for counters, perf stat is the innermost wrapper and a run whose counters cannot be read is an error, never a dropped sample.
 func (e Engine) Once(ctx context.Context, s schema.Suite, argv []string, cpus string, sink io.Writer) (sm schema.Sample, timedOut bool, err error) {
 	if err := e.checkMemory(ctx); err != nil {
 		return schema.Sample{}, false, err
+	}
+	var cnt port.Counting
+	tail := &tailWriter{}
+	if len(s.Counters) > 0 {
+		if cnt, err = e.startCounting(s.Counters); err != nil {
+			return schema.Sample{}, false, err
+		}
+		defer cnt.Close()
+		argv = append(slices.Clone(cnt.Prefix()), argv...)
+		sink = io.MultiWriter(tail, orDiscard(sink))
 	}
 	rctx, cancel := runContext(ctx, s.Timeout)
 	defer cancel()
@@ -101,9 +115,42 @@ func (e Engine) Once(ctx context.Context, s schema.Suite, argv []string, cpus st
 	if timedOut = s.Timeout > 0 && rctx.Err() != nil && ctx.Err() == nil; timedOut {
 		sm.Exit = -9
 	}
-	e.Log.InfoContext(ctx, "sample", "cpus", cpus, "wall_s", sm.Wall.Seconds(), "cpu_s", (sm.User + sm.Sys).Seconds(), "maxrss_kib", sm.MaxRSSKiB, "exit", sm.Exit, "timed_out", timedOut)
+	if cnt != nil && !timedOut {
+		if sm.Counters, err = cnt.Read(); err != nil {
+			return sm, false, fmt.Errorf("%w (exit %d, last output %q)", err, sm.Exit, tail.String())
+		}
+	}
+	e.Log.InfoContext(ctx, "sample", "cpus", cpus, "wall_s", sm.Wall.Seconds(), "cpu_s", (sm.User + sm.Sys).Seconds(), "maxrss_kib", sm.MaxRSSKiB, "counters", sm.Counters, "exit", sm.Exit, "timed_out", timedOut)
 	return sm, timedOut, nil
 }
+
+func (e Engine) startCounting(metrics []string) (port.Counting, error) {
+	if e.Counter == nil {
+		return nil, errors.New("hardware counters requested but no counter is configured")
+	}
+	return e.Counter.Start(metrics)
+}
+
+func orDiscard(w io.Writer) io.Writer {
+	if w == nil {
+		return io.Discard
+	}
+	return w
+}
+
+type tailWriter struct{ buf []byte }
+
+const tailBytes = 512
+
+func (t *tailWriter) Write(p []byte) (int, error) {
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > tailBytes {
+		t.buf = t.buf[len(t.buf)-tailBytes:]
+	}
+	return len(p), nil
+}
+
+func (t *tailWriter) String() string { return strings.TrimSpace(string(t.buf)) }
 
 func runContext(ctx context.Context, timeoutS int) (context.Context, context.CancelFunc) {
 	if timeoutS > 0 {
