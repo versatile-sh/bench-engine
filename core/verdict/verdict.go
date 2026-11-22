@@ -13,12 +13,17 @@ import (
 // Class is the outcome for one metric.
 type Class string
 
-// The three outcomes; nothing is ever called better or worse without proof.
+// The outcomes: nothing is ever called better or worse without proof, and nothing is called anything on too few samples.
 const (
 	Improvement Class = "improvement"
 	Regression  Class = "regression"
 	NoChange    Class = "no significant change"
+
+	Insufficient Class = "insufficient samples"
 )
+
+// MinSamples is the fewest samples per side a verdict is given on, the floor Google Benchmark's compare tool also states.
+const MinSamples = 9
 
 // Options sets the proof: the tolerated regression as a fraction (0.05 is 5%), alpha, bootstrap resamples and seed.
 type Options struct {
@@ -41,6 +46,8 @@ type Result struct {
 	Shift   float64
 	Cliff   float64
 	MDE     float64
+	OutA    stats.Outliers
+	OutB    stats.Outliers
 	Class   Class
 }
 
@@ -61,21 +68,31 @@ func Evaluate(name string, a, b []float64, o Options) Result {
 	return Result{
 		Name: name, NA: len(a), NB: len(b), MedianA: ma, MedianB: mb, Ratio: mb / ma, Lo: lo, Hi: hi,
 		P: stats.MannWhitneyP(a, b), Shift: stats.HodgesLehmann(a, b), Cliff: stats.CliffsDelta(a, b),
-		MDE: stats.MinDetectableEffect(a, len(a), len(b)), Class: NoChange,
+		MDE: stats.MinDetectableEffect(a, len(a), len(b)), OutA: stats.Tukey(a), OutB: stats.Tukey(b), Class: NoChange,
 	}
 }
 
-// Decide applies the Holm correction across every result of one run and classifies each; it edits rs in place.
+// Sufficient reports whether both samples reach MinSamples.
+func (r Result) Sufficient() bool { return r.NA >= MinSamples && r.NB >= MinSamples }
+
+// Decide applies the Holm correction across the results of one run that have enough samples and classifies each; it edits rs in place.
+// A result below MinSamples per side is Insufficient and stays out of the correction.
 func Decide(rs []Result, o Options) {
-	ps := make([]float64, len(rs))
-	for i, r := range rs {
-		ps[i] = r.P
+	var ps []float64
+	for _, r := range rs {
+		if r.Sufficient() {
+			ps = append(ps, r.P)
+		}
 	}
 	adj := stats.Holm(ps)
 	t := o.Threshold()
 	for i := range rs {
 		r := &rs[i]
-		r.PAdj = adj[i]
+		if !r.Sufficient() {
+			r.PAdj, r.Class = math.NaN(), Insufficient
+			continue
+		}
+		r.PAdj, adj = adj[0], adj[1:]
 		switch {
 		case r.PAdj < o.Alpha && r.Ratio > t && r.Lo > t:
 			r.Class = Regression
@@ -91,13 +108,26 @@ func Decide(rs []Result, o Options) {
 func (r Result) Describe() string {
 	s := fmt.Sprintf("%s: %s: ratio %.3fx, 95%% CI [%.3f, %.3f], p %s, Holm p %s, shift %+.4g, Cliff's delta %+.2f, n %d/%d",
 		r.Name, r.Class, r.Ratio, r.Lo, r.Hi, pText(r.P), pText(r.PAdj), r.Shift, r.Cliff, r.NA, r.NB)
+	if r.Class == Insufficient {
+		s += fmt.Sprintf("; no verdict: at least %d samples per side are needed", MinSamples)
+	}
+	if n := r.OutA.Total() + r.OutB.Total(); n > 0 {
+		s += fmt.Sprintf("; outliers kept: A %s, B %s", outliers(r.OutA), outliers(r.OutB))
+	}
 	if r.Class == NoChange && !math.IsNaN(r.MDE) {
 		s += fmt.Sprintf("; no proof either way: effects under about %.0f%% are below what this sample detects", r.MDE*100)
 	}
 	return s
 }
 
+func outliers(o stats.Outliers) string {
+	return fmt.Sprintf("%d (low %d mild %d severe, high %d mild %d severe)", o.Total(), o.LowMild, o.LowSevere, o.HighMild, o.HighSevere)
+}
+
 func pText(p float64) string {
+	if math.IsNaN(p) {
+		return "n/a"
+	}
 	if p < 0.001 {
 		return "< 0.001"
 	}
@@ -113,19 +143,21 @@ func (r Result) MarshalJSON() ([]byte, error) {
 		return &v
 	}
 	return json.Marshal(struct {
-		Name    string   `json:"name"`
-		NA      int      `json:"n_a"`
-		NB      int      `json:"n_b"`
-		MedianA *float64 `json:"median_a"`
-		MedianB *float64 `json:"median_b"`
-		Ratio   *float64 `json:"ratio"`
-		Lo      *float64 `json:"ci95_lo"`
-		Hi      *float64 `json:"ci95_hi"`
-		P       *float64 `json:"p"`
-		PAdj    *float64 `json:"p_holm"`
-		Shift   *float64 `json:"hodges_lehmann_shift"`
-		Cliff   *float64 `json:"cliffs_delta"`
-		MDE     *float64 `json:"min_detectable_effect"`
-		Class   Class    `json:"verdict"`
-	}{r.Name, r.NA, r.NB, n(r.MedianA), n(r.MedianB), n(r.Ratio), n(r.Lo), n(r.Hi), n(r.P), n(r.PAdj), n(r.Shift), n(r.Cliff), n(r.MDE), r.Class})
+		Name    string         `json:"name"`
+		NA      int            `json:"n_a"`
+		NB      int            `json:"n_b"`
+		MedianA *float64       `json:"median_a"`
+		MedianB *float64       `json:"median_b"`
+		Ratio   *float64       `json:"ratio"`
+		Lo      *float64       `json:"ci95_lo"`
+		Hi      *float64       `json:"ci95_hi"`
+		P       *float64       `json:"p"`
+		PAdj    *float64       `json:"p_holm"`
+		Shift   *float64       `json:"hodges_lehmann_shift"`
+		Cliff   *float64       `json:"cliffs_delta"`
+		MDE     *float64       `json:"min_detectable_effect"`
+		OutA    stats.Outliers `json:"outliers_a"`
+		OutB    stats.Outliers `json:"outliers_b"`
+		Class   Class          `json:"verdict"`
+	}{r.Name, r.NA, r.NB, n(r.MedianA), n(r.MedianB), n(r.Ratio), n(r.Lo), n(r.Hi), n(r.P), n(r.PAdj), n(r.Shift), n(r.Cliff), n(r.MDE), r.OutA, r.OutB, r.Class})
 }

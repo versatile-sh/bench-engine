@@ -43,8 +43,8 @@ func TestASlowdownInsideTheThresholdIsNoSignificantChange(t *testing.T) {
 }
 
 func TestOverlappingNoiseIsNoSignificantChangeAndStatesTheDetectableEffect(t *testing.T) {
-	a := []float64{1.0, 1.4, 0.8, 1.2, 0.9, 1.3, 1.1, 0.7}
-	b := []float64{1.1, 0.9, 1.3, 1.0, 1.2, 0.8, 1.4, 1.0}
+	a := []float64{1.0, 1.4, 0.8, 1.2, 0.9, 1.3, 1.1, 0.7, 1.0, 1.2}
+	b := []float64{1.1, 0.9, 1.3, 1.0, 1.2, 0.8, 1.4, 1.0, 1.1, 0.9}
 	r := decide(a, b)
 	if r.Class != verdict.NoChange || !strings.Contains(r.Describe(), "below what this sample detects") {
 		t.Fatal(r.Describe())
@@ -58,16 +58,46 @@ func TestAClearSpeedupIsAnImprovement(t *testing.T) {
 }
 
 func TestHolmCorrectionCanTurnARegressionIntoNoChange(t *testing.T) {
-	a, b := series(1.00, 0.01, 5), series(1.30, 0.01, 5)
-	one := []verdict.Result{verdict.Evaluate("m", a, b, opts)}
-	verdict.Decide(one, opts)
-	many := make([]verdict.Result, 20)
+	a := []float64{1.00, 1.02, 0.98, 1.04, 0.96, 1.01, 0.99, 1.03, 0.97, 1.00}
+	b := []float64{1.10, 1.07, 1.12, 1.06, 1.09, 1.11, 1.05, 1.08, 1.13, 1.04}
+	o := opts
+	o.MaxRegression = 0.02
+	base := verdict.Evaluate("m", a, b, o)
+	one := []verdict.Result{base}
+	verdict.Decide(one, o)
+	many := make([]verdict.Result, 400)
 	for i := range many {
-		many[i] = verdict.Evaluate("m", a, b, opts)
+		many[i] = base
 	}
-	verdict.Decide(many, opts)
+	verdict.Decide(many, o)
 	if one[0].Class != verdict.Regression || many[0].Class != verdict.NoChange {
-		t.Fatalf("single %s, twenty %s (p_adj %.3f)", one[0].Class, many[0].Class, many[0].PAdj)
+		t.Fatalf("single %s (p %.5f), many %s (p_adj %.3f)", one[0].Class, one[0].P, many[0].Class, many[0].PAdj)
+	}
+}
+
+func TestFewerThanNineSamplesPerSideGetNoVerdict(t *testing.T) {
+	few, enough := series(1.0, 0.01, 8), series(2.0, 0.01, 9)
+	rs := []verdict.Result{verdict.Evaluate("m", few, series(2.0, 0.01, 8), opts), verdict.Evaluate("m", enough, series(1.0, 0.01, 9), opts), verdict.Evaluate("m", few, series(2.0, 0.01, 9), opts)}
+	verdict.Decide(rs, opts)
+	if rs[0].Class != verdict.Insufficient || rs[2].Class != verdict.Insufficient || rs[1].Class != verdict.Improvement {
+		t.Fatalf("%s %s %s", rs[0].Class, rs[1].Class, rs[2].Class)
+	}
+	if !strings.Contains(rs[0].Describe(), "insufficient samples") || !strings.Contains(rs[0].Describe(), "at least 9") {
+		t.Fatal(rs[0].Describe())
+	}
+	if rs[1].PAdj != rs[1].P {
+		t.Fatalf("an insufficient result must stay out of the Holm family: p %v p_adj %v", rs[1].P, rs[1].PAdj)
+	}
+}
+
+func TestOutliersAreReportedAndKept(t *testing.T) {
+	a := []float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100}
+	r := verdict.Evaluate("m", a, series(1, 0.1, 11), opts)
+	if r.OutA.HighSevere != 1 || r.NA != 11 || r.OutB.Total() != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if !strings.Contains(r.Describe(), "outliers kept: A 1") {
+		t.Fatal(r.Describe())
 	}
 }
 

@@ -300,3 +300,47 @@ func CV(xs []float64) float64 {
 	}
 	return math.Sqrt(ss/(n-1)) / mean
 }
+
+// Outliers counts the values outside the Tukey fences: mild beyond 1.5 and severe beyond 3 interquartile ranges from the quartiles.
+type Outliers struct {
+	LowSevere  int `json:"low_severe"`
+	LowMild    int `json:"low_mild"`
+	HighMild   int `json:"high_mild"`
+	HighSevere int `json:"high_severe"`
+}
+
+// Total is the number of flagged values.
+func (o Outliers) Total() int { return o.LowSevere + o.LowMild + o.HighMild + o.HighSevere }
+
+// Tukey flags the outliers of xs with the quartiles interpolated linearly; the values are never removed.
+func Tukey(xs []float64) Outliers {
+	if len(xs) < 4 {
+		return Outliers{}
+	}
+	s := slices.Sorted(slices.Values(xs))
+	q1, q3 := quantile(s, 0.25), quantile(s, 0.75)
+	iqr := q3 - q1
+	var o Outliers
+	for _, x := range s {
+		switch {
+		case x < q1-3*iqr:
+			o.LowSevere++
+		case x < q1-1.5*iqr:
+			o.LowMild++
+		case x > q3+3*iqr:
+			o.HighSevere++
+		case x > q3+1.5*iqr:
+			o.HighMild++
+		}
+	}
+	return o
+}
+
+func quantile(sorted []float64, p float64) float64 {
+	pos := p * float64(len(sorted)-1)
+	lo := int(math.Floor(pos))
+	if lo+1 >= len(sorted) {
+		return sorted[lo]
+	}
+	return sorted[lo] + (pos-float64(lo))*(sorted[lo+1]-sorted[lo])
+}

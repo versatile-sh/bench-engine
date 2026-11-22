@@ -27,9 +27,13 @@ For each metric (wall time, CPU time, peak memory; lower is better), A is the re
 | Multiple tests | Holm-Bonferroni across every metric and target tested in one run; the adjusted p is what the verdict uses and what is printed next to the raw one |
 | Minimum detectable effect | 1.2533 * (1.96 + 0.84) * sigma/median * sqrt(1/n1 + 1/n2), with sigma = 1.4826 * MAD of the reference sample: a rough two-sided 5% test with 80% power under a normal approximation |
 
+## Outliers
+
+Every result reports the values outside the Tukey fences of each sample: mild beyond 1.5 and severe beyond 3 interquartile ranges from the quartiles (linear interpolation, as Criterion.rs does). They are flagged and kept: the median, the bootstrap and the rank test are already robust to them, and dropping a slow run is a decision the reader should make.
+
 ## The proof rule
 
-A change is called a **regression** only when all hold: the ratio exceeds `1 + max-regression`, the lower end of the 95% interval exceeds it too, and the Holm-adjusted p is below alpha. An **improvement** is the mirror: the ratio and the upper end of the interval are below `1 / (1 + max-regression)` and the adjusted p is below alpha. Everything else is **no significant change**, and the output says so, adding the smallest effect the sample could detect, so "no change" is not read as "no difference".
+A change is called a **regression** only when all hold: the ratio exceeds `1 + max-regression`, the lower end of the 95% interval exceeds it too, and the Holm-adjusted p is below alpha. An **improvement** is the mirror: the ratio and the upper end of the interval are below `1 / (1 + max-regression)` and the adjusted p is below alpha. **Fewer than 9 samples on either side** is **insufficient samples**: no verdict, never a regression or an improvement, and the result stays out of the Holm family. The floor is the one Google Benchmark states for its Mann-Whitney comparison. Everything else is **no significant change**, and the output says so, adding the smallest effect the sample could detect, so "no change" is not read as "no difference".
 
 `bench gate` applies the rule to the rows of two sessions or commits of a history and exits 1 only on a proven regression.
 

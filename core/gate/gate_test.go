@@ -59,3 +59,15 @@ func TestAGateReportsAKeyWithoutACounterpartAndRejectsEmptySelections(t *testing
 		t.Fatal("disjoint keys accepted")
 	}
 }
+
+func TestAGateNeverFailsOnFewerThanNineSamples(t *testing.T) {
+	short := func(session string, wall float64) schema.Row {
+		r := row(session, wall, 1)
+		r.WallS, r.CPUSamplesS = r.WallS[:5], r.CPUSamplesS[:5]
+		return r
+	}
+	rep, err := gate.Evaluate([]schema.Row{short("base", 1), short("cur", 5)}, "base", "cur", opts)
+	if err != nil || rep.Fail || rep.Entries[0].Results[0].Class != verdict.Insufficient {
+		t.Fatalf("fail=%v err=%v %+v", rep.Fail, err, rep.Entries)
+	}
+}

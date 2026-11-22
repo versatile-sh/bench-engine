@@ -310,3 +310,20 @@ func TestCVIsTheSampleDeviationOverTheMean(t *testing.T) {
 		t.Fatal("CV of one value or a zero mean is NaN")
 	}
 }
+
+func TestTukeyFencesByHand(t *testing.T) {
+	base := []float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+	got := stats.Tukey(append(slices.Clone(base), 100))
+	if got != (stats.Outliers{HighSevere: 1}) {
+		t.Fatalf("Q1 3.5, Q3 8.5, IQR 5: 100 is beyond 23.5: %+v", got)
+	}
+	if got := stats.Tukey(append(slices.Clone(base), 20)); got != (stats.Outliers{HighMild: 1}) || got.Total() != 1 {
+		t.Fatalf("20 lies between 16 and 23.5: %+v", got)
+	}
+	if got := stats.Tukey([]float64{-100, -10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}); got.LowSevere != 1 || got.LowMild != 1 {
+		t.Fatalf("%+v", got)
+	}
+	if stats.Tukey(base).Total() != 0 || stats.Tukey([]float64{1, 100, 2}).Total() != 0 {
+		t.Fatal("no outliers in a plain series, nothing flagged below four values")
+	}
+}

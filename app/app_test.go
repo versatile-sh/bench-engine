@@ -78,7 +78,7 @@ func TestMemoryCheckRefusesToMeasureWhenTheMinimumIsAbsurd(t *testing.T) {
 func TestCompareReportsProofForEveryMetricAndAppendsHistory(t *testing.T) {
 	hist := filepath.Join(t.TempDir(), "h.jsonl")
 	tsv := filepath.Join(t.TempDir(), "raw.tsv")
-	out, errOut, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-min-mem", "0", "-runs", "6", "-cpus", "", "-memory", "", "-a", "sleep 0.1", "-b", "true", "-history", hist, "-out", tsv)
+	out, errOut, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-min-mem", "0", "-runs", "10", "-cpus", "", "-memory", "", "-a", "sleep 0.1", "-b", "true", "-history", hist, "-out", tsv)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, errOut)
 	}
@@ -92,7 +92,7 @@ func TestCompareReportsProofForEveryMetricAndAppendsHistory(t *testing.T) {
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n")[1:] {
 		order = append(order, strings.Split(line, "\t")[1])
 	}
-	if strings.Join(order, "") != "ABABABABABAB" {
+	if strings.Join(order, "") != "ABABABABABABABABABAB" {
 		t.Errorf("order %v", order)
 	}
 	rows, err := historyfile.Store{Path: hist}.Read()
