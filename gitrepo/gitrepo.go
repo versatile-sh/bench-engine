@@ -13,16 +13,17 @@ import (
 
 const abbrev = "--abbrev=12"
 
-// Repo is the repository at Dir; the temporary worktree is created by the first Checkout.
+// Repo is the repository at Dir, run with the environment Env; the first Checkout creates the temporary worktree.
 type Repo struct {
 	Dir  string
+	Env  []string
 	tmp  string
 	made bool
 }
 
 func (r *Repo) git(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = scrubbed(os.Environ())
+	cmd.Env = scrubbed(r.Env)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {

@@ -50,7 +50,7 @@ func repo(t *testing.T, costs ...string) (string, []string) {
 
 func TestRepoWalksCommitsInATemporaryWorktreeAndRemovesIt(t *testing.T) {
 	dir, shas := repo(t, "1", "2", "3", "4")
-	r := &gitrepo.Repo{Dir: dir}
+	r := &gitrepo.Repo{Dir: dir, Env: os.Environ()}
 	ctx := context.Background()
 	good, err := r.Resolve(ctx, "main~3")
 	if err != nil || good != shas[0] {
@@ -92,7 +92,7 @@ func TestRepoWalksCommitsInATemporaryWorktreeAndRemovesIt(t *testing.T) {
 
 func TestRepoReportsBadRefsAndEmptyRanges(t *testing.T) {
 	dir, shas := repo(t, "1", "2")
-	r := &gitrepo.Repo{Dir: dir}
+	r := &gitrepo.Repo{Dir: dir, Env: os.Environ()}
 	if _, err := r.Resolve(context.Background(), "nope"); err == nil {
 		t.Fatal("an unknown ref must be an error")
 	}

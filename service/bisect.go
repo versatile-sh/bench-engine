@@ -58,9 +58,8 @@ type bisection struct {
 	good  schema.Row
 }
 
-// Bisect walks the commits between good and bad with git, builds and measures each one it must judge, and finds the first one the proof rule
-// calls a regression against good. Rows already in the history for the same commit, target, run command and metrics are reused.
-// It assumes the range is monotonic (asv find's assumption): a commit proven slower stays slower, so a regression that comes and goes is not found.
+// Bisect finds the first commit between good and bad that the proof rule calls slower than good, measuring in a temporary worktree.
+// It assumes a monotonic range and reuses history rows of the same commit, target, run command and metrics.
 func (e Engine) Bisect(ctx context.Context, repo port.Repo, m Meta, goodRef, badRef string, o BisectOptions) (BisectResult, error) {
 	if o.Runs < verdict.MinSamples {
 		return BisectResult{}, fmt.Errorf("bisect needs at least %d runs per commit for the proof rule, got %d", verdict.MinSamples, o.Runs)
@@ -202,4 +201,3 @@ func (b *bisection) measure(ctx context.Context, commit string) (schema.Row, err
 	m.Commit, m.Note = commit, b.note
 	return Row(m, "bisect", "", "warm", b.o.CPUs, valid), nil
 }
-

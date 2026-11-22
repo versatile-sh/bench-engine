@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/versatile-sh/bench-engine/core/sample"
@@ -59,7 +60,7 @@ func bisectCmd(env Env, args []string, out, errOut io.Writer) error {
 		return err
 	}
 	defer inv.finish(ctx)
-	repo := &gitrepo.Repo{Dir: *repoDir}
+	repo := &gitrepo.Repo{Dir: *repoDir, Env: os.Environ()}
 	defer func() { _ = repo.Close(ctx) }()
 	o := service.BisectOptions{Run: runArgv, Runs: *runs, Warmup: *warmup, CPUs: *cpus, Memory: *memory, Metrics: metrics, Hist: hist,
 		Proof: verdict.Options{MaxRegression: reg, Alpha: *alpha, Resamples: *resamples, Seed: mf.seed}}

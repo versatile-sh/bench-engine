@@ -52,7 +52,7 @@ func syntheticRepo(t *testing.T, costs ...int) (string, []string) {
 
 func openRepo(t *testing.T, dir string) *gitrepo.Repo {
 	t.Helper()
-	r := &gitrepo.Repo{Dir: dir}
+	r := &gitrepo.Repo{Dir: dir, Env: os.Environ()}
 	t.Cleanup(func() { _ = r.Close(context.Background()) })
 	return r
 }
