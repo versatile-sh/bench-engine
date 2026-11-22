@@ -317,3 +317,36 @@ func TestChangesPrintsTheChangePointWithItsCommitAndMagnitude(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryExportsForOtherTools(t *testing.T) {
+	p := historyWith(t, 1, 1.3)
+	out, _, err := run(t, env(t, ""), "history", "-file", p, "-export", "hyperfine-json")
+	var hf struct {
+		SchemaVersion int `json:"schema_version"`
+		Results       []struct{ Command string }
+	}
+	if err != nil || json.Unmarshal([]byte(out), &hf) != nil || hf.SchemaVersion != 2 || len(hf.Results) != 2 {
+		t.Fatalf("err=%v\n%s", err, out)
+	}
+	out, _, err = run(t, env(t, ""), "history", "-file", p, "-export", "github-benchmark", "-session", "cur")
+	var gb []struct{ Name, Unit string }
+	if err != nil || json.Unmarshal([]byte(out), &gb) != nil || len(gb) == 0 || gb[0].Unit != "s" || !strings.Contains(gb[0].Name, "wall_s") {
+		t.Fatalf("err=%v\n%s", err, out)
+	}
+	for _, args := range [][]string{{"history", "-file", p, "-export", "csv"}, {"history", "-file", p, "-export", "hyperfine-json", "-session", "nope"}} {
+		if _, _, err := run(t, env(t, ""), args...); err == nil {
+			t.Errorf("%v accepted", args)
+		}
+	}
+}
+
+func TestMarkdownFormatForGateAndCompare(t *testing.T) {
+	out, _, err := run(t, env(t, ""), "gate", "-history", historyWith(t, 1, 1.3), "-baseline", "base", "-current", "cur", "-format", "markdown")
+	if !errors.Is(err, app.ErrRegression) || !strings.Contains(out, "**bench gate: FAIL") || !strings.Contains(out, "| metric |") || !strings.Contains(out, "| wall_s |") {
+		t.Fatalf("err=%v\n%s", err, out)
+	}
+	out, errOut, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-min-mem", "0", "-runs", "10", "-cpus", "", "-memory", "", "-a", "true", "-b", "true", "-format", "markdown")
+	if err != nil || !strings.Contains(out, "**bench compare**") || !strings.Contains(out, "| wall_s |") {
+		t.Fatalf("err=%v\n%s\n%s", err, out, errOut)
+	}
+}

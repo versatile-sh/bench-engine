@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/versatile-sh/bench-engine/core/export"
 	"github.com/versatile-sh/bench-engine/core/sample"
 	"github.com/versatile-sh/bench-engine/core/verdict"
 	"github.com/versatile-sh/bench-engine/historyfile"
@@ -35,7 +36,7 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 	cmdB := fs.String("b", "", "command B, the candidate")
 	dir := fs.String("dir", ".", "directory both commands run in")
 	tsv := fs.String("out", "", "file for the raw runs as TSV")
-	format := fs.String("format", "text", "text or json")
+	format := fs.String("format", "text", "text, json or markdown")
 	metricList := fs.String("metric", "", "comma-separated metrics to test: wall, cpu, rss, instructions, cycles, branch-misses; default wall,cpu,rss")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -45,8 +46,8 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if len(argvA) == 0 || len(argvB) == 0 || *runs < 1 || *resamples < 10000 || (*format != "text" && *format != "json") {
-		return errors.New("compare needs -a and -b commands, -runs >= 1, -resamples >= 10000 and -format text or json")
+	if len(argvA) == 0 || len(argvB) == 0 || *runs < 1 || *resamples < 10000 || !validFormat(*format) {
+		return errors.New("compare needs -a and -b commands, -runs >= 1, -resamples >= 10000 and -format text, json or markdown")
 	}
 	ok, err := parseExits(*okExit)
 	if err != nil {
@@ -94,6 +95,10 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 			Runs    [2]int           `json:"runs"`
 			Results []verdict.Result `json:"results"`
 		}{inv.meta.RunID, *cmdA, *cmdB, [2]int{len(cmp.Valid[0]), len(cmp.Valid[1])}, results})
+	}
+	if *format == "markdown" {
+		fmt.Fprintf(out, "**bench compare**: A `%s`, B `%s`, runs A=%d B=%d, proof: the 95%% CI of B/A must exclude %.3f and the Holm p must be below %g\n\n%s", *cmdA, *cmdB, len(cmp.Valid[0]), len(cmp.Valid[1]), o.Threshold(), o.Alpha, export.Results(results))
+		return nil
 	}
 	printCompare(out, *cmdA, *cmdB, cmp, results, o, *cpus, *warmup)
 	return nil

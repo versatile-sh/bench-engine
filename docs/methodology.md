@@ -49,6 +49,14 @@ The history points of a key are the rows of the same tool, target, mode and CPU 
 
 Each change point prints its date, session and commit (the first row of the new level, and the commit before it), the medians of the two segments next to it and their ratio as the magnitude. Limits: the cost is O(permutations * n^2), so a series is capped at 2,000 points; rows from different machines or settings in one series look like changes (filter them by target and key); the test controls false alarms per series at about `-alpha`, not across many series; a change point says where the level moved, not which commit caused it, which needs `bench bisect` or a read of the commits around it. Thresholds stay the safety net for a regression that arrives in one step.
 
+## Exports
+
+`bench history -file f -export hyperfine-json` writes the JSON of hyperfine 2.0 (`schema_version` 2: `results[]` with `command`, `measurements[]` and `summary`), checked against a real `hyperfine --export-json` of hyperfine 2.0.0 (crates.io package built from commit `b33755fe1fca8bcc1f182c773ca3ab040bfe517d`, `src/export/json.rs`); a copy of that output is the test fixture, and a test requires every key bench writes to exist in it. Hyperfine 2 renamed the keys of 1.x (`times`, `mean`, `user`, `system` at the result level are gone): each measurement is an object of metrics (`time_wall_clock`, `time_cpu`, `memory_peak_resident` in bytes, `instructions`, `cpu_cycles`, `branch_misses`) and the summary has `count`, `mean`, `stddev` (null for one run), `median`, `min`, `max` per metric. The history keeps CPU time as one total and keeps no exit codes, so `time_user`, `time_system` and `exit_code` are left out, never invented. `command` is `tool / target / mode`.
+
+`-export github-benchmark` writes the `customSmallerIsBetter` array of github-action-benchmark: `name` (`tool / target / mode / metric`), `unit`, `value` (the median), `range` (`± stddev`) and `extra` (runs, commit, session). `-session` limits both to the latest rows of a session, run id or commit.
+
+`-format markdown` on `compare` and `gate` writes a table of the same evidence (ratio, interval, Holm p, verdict) and the policy checks, for `$GITHUB_STEP_SUMMARY`.
+
 ## Outliers
 
 Every result reports the values outside the Tukey fences of each sample: mild beyond 1.5 and severe beyond 3 interquartile ranges from the quartiles (linear interpolation, as Criterion.rs does). They are flagged and kept: the median, the bootstrap and the rank test are already robust to them, and dropping a slow run is a decision the reader should make.

@@ -77,7 +77,9 @@ func TestLatestSelectsBySessionOrCommitPrefixKeepingTheLastPerKey(t *testing.T) 
 }
 
 func TestBeforeReturnsTheEarlierRowsOfTheKeyOnly(t *testing.T) {
-	r := func(session, tool string) schema.Row { return schema.Row{Session: session, Tool: tool, Target: "t", Mode: "warm"} }
+	r := func(session, tool string) schema.Row {
+		return schema.Row{Session: session, Tool: tool, Target: "t", Mode: "warm"}
+	}
 	rows := []schema.Row{r("a", "x"), r("b", "y"), r("c", "x"), r("d", "x"), r("e", "x")}
 	got := history.Before(rows, history.Key(r("", "x")), "d")
 	if len(got) != 2 || got[0].Session != "a" || got[1].Session != "c" {

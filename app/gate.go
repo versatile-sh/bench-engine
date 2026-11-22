@@ -9,9 +9,12 @@ import (
 	"text/tabwriter"
 
 	"github.com/versatile-sh/bench-engine/core/detect"
+	"github.com/versatile-sh/bench-engine/core/export"
 	"github.com/versatile-sh/bench-engine/core/gate"
+	"github.com/versatile-sh/bench-engine/core/history"
 	"github.com/versatile-sh/bench-engine/core/verdict"
 	"github.com/versatile-sh/bench-engine/historyfile"
+	"github.com/versatile-sh/bench-engine/schema"
 )
 
 func gateCmd(env Env, args []string, out, errOut io.Writer) error {
@@ -23,7 +26,7 @@ func gateCmd(env Env, args []string, out, errOut io.Writer) error {
 	alpha := fs.Float64("alpha", 0.05, "significance level, Holm-corrected across every metric tested")
 	seed := fs.Uint64("seed", 1, "seed of the bootstrap")
 	resamples := fs.Int("resamples", 10000, "bootstrap resamples")
-	format := fs.String("format", "text", "text or json")
+	format := fs.String("format", "text", "text, json or markdown")
 	suiteFile := fs.String("suite", "", "suite file whose policies apply")
 	var flagPolicies []string
 	fs.Func("policy", "metric=spec, repeatable: statistical, static:N, percentage:N%, z-score:N, ignore, with ,window=N and ,min-sample=N", func(v string) error {
@@ -41,8 +44,8 @@ func gateCmd(env Env, args []string, out, errOut io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *file == "" || *baseline == "" || *current == "" || *resamples < 10000 || (*format != "text" && *format != "json") {
-		return errors.New("gate needs -history, -baseline, -current, -resamples >= 10000 and -format text or json")
+	if *file == "" || *baseline == "" || *current == "" || *resamples < 10000 || !validFormat(*format) {
+		return errors.New("gate needs -history, -baseline, -current, -resamples >= 10000 and -format text, json or markdown")
 	}
 	rows, err := historyfile.Store{Path: *file}.Read()
 	if err != nil {
@@ -53,11 +56,14 @@ func gateCmd(env Env, args []string, out, errOut io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *format == "json" {
+	switch *format {
+	case "json":
 		if err := json.NewEncoder(out).Encode(rep); err != nil {
 			return err
 		}
-	} else {
+	case "markdown":
+		fmt.Fprint(out, export.Gate(rep))
+	default:
 		printGate(out, rep, o)
 	}
 	if rep.Fail {
@@ -95,15 +101,25 @@ func historyCmd(args []string, out, errOut io.Writer) error {
 	fs := newFlags("history", errOut)
 	file := fs.String("file", "", "history file")
 	format := fs.String("format", "table", "table or json")
+	exportAs := fs.String("export", "", "hyperfine-json or github-benchmark instead of the table")
+	session := fs.String("session", "", "only the latest rows of this session, run id or commit")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *file == "" || (*format != "table" && *format != "json") {
-		return errors.New("history needs -file and -format table or json")
+	if *file == "" || (*format != "table" && *format != "json") || (*exportAs != "" && *exportAs != "hyperfine-json" && *exportAs != "github-benchmark") {
+		return errors.New("history needs -file, -format table or json and -export hyperfine-json or github-benchmark")
 	}
 	rows, err := historyfile.Store{Path: *file}.Read()
 	if err != nil {
 		return err
+	}
+	if *session != "" {
+		if rows = history.Latest(rows, *session); len(rows) == 0 {
+			return fmt.Errorf("no history rows match %q", *session)
+		}
+	}
+	if *exportAs != "" {
+		return exportRows(out, rows, *exportAs)
 	}
 	if *format == "json" {
 		enc := json.NewEncoder(out)
@@ -125,6 +141,23 @@ func historyCmd(args []string, out, errOut io.Writer) error {
 	}
 	return tw.Flush()
 }
+
+func exportRows(out io.Writer, rows []schema.Row, as string) error {
+	var raw []byte
+	var err error
+	if as == "hyperfine-json" {
+		raw, err = export.Hyperfine(rows, "bench-engine "+Version)
+	} else {
+		raw, err = export.GithubBenchmark(rows)
+	}
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "%s\n", raw)
+	return err
+}
+
+func validFormat(f string) bool { return f == "text" || f == "json" || f == "markdown" }
 
 func detectCmd(env Env, args []string, out, errOut io.Writer) error {
 	fs := newFlags("detect", errOut)

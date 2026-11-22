@@ -12,6 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A verdict needs at least 9 samples per side; below that the result is `insufficient samples`, never a regression or an improvement, and `gate` does not fail on it.
 - Threshold policies per metric on `bench gate` (`-policy`, or `policies` in a suite): `static`, `percentage`, `z-score`, `ignore`, with `window` and `min-sample`; the proof rule is the default `statistical` policy.
 - `bench changes`: change-point detection over a history series with E-Divisive means and a seeded permutation test, printing each change point with its commit, session and magnitude.
+- `bench history -export hyperfine-json` (hyperfine 2.0 schema, checked against a real export) and `-export github-benchmark` (customSmallerIsBetter); `-format markdown` on `compare` and `gate` for GitHub step summaries.
 
 ## [0.1.0] - 2026-11-22
 

@@ -34,10 +34,10 @@ var ErrRegression = errors.New("regression proven")
 
 const usage = `usage:
   bench run [-metric instructions,cycles,branch-misses] [-out dir] [-history file] [-session id] [-commit sha] suite.json
-  bench compare -a "cmd A" -b "cmd B" [-metric wall,cpu,rss|instructions,cycles,branch-misses] [-runs N] [-warmup W] [-cpus 0-3] [-memory 8G] [-seed S] [-history file] [-format text|json]
-  bench gate -history file -baseline <session|commit> -current <session|commit> [-max-regression 5%] [-alpha 0.05] [-policy metric=spec]... [-suite suite.json] [-format text|json]
+  bench compare -a "cmd A" -b "cmd B" [-metric wall,cpu,rss|instructions,cycles,branch-misses] [-runs N] [-warmup W] [-cpus 0-3] [-memory 8G] [-seed S] [-history file] [-format text|json|markdown]
+  bench gate -history file -baseline <session|commit> -current <session|commit> [-max-regression 5%] [-alpha 0.05] [-policy metric=spec]... [-suite suite.json] [-format text|json|markdown]
   bench changes -history file -target id [-metric wall] [-min-size 5] [-permutations 499] [-alpha 0.01] [-seed S] [-format text|json]
-  bench history -file f [-format table|json]
+  bench history -file f [-session s] [-format table|json | -export hyperfine-json|github-benchmark]
   bench detect [file.csv]
   bench doctor [-cpus 0-3] [-cmd "seq 1 300000"] [-runs 10] [-cv-warn 5%] [-no-pilot] [-format text|json]
 measuring commands also take: [-lock path] [-lock-wait 30m] [-min-mem 10G] [-log file]

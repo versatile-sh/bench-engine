@@ -135,11 +135,11 @@ func (p Policy) Check(name string, current []float64, history [][]float64) Outco
 		o.Class, o.Detail = verdict.Insufficient, fmt.Sprintf("%d history points, %d needed", o.Points, need)
 		return o
 	}
-	mean := mean(medians)
+	mean := stats.Mean(medians)
 	if p.Kind == Percentage {
 		return p.checkPercentage(o, mean)
 	}
-	return p.checkZ(o, mean, stdev(medians, mean))
+	return p.checkZ(o, mean, stats.Stdev(medians))
 }
 
 func (p Policy) checkStatic(o Outcome, n int) Outcome {
@@ -180,20 +180,4 @@ func (p Policy) checkZ(o Outcome, mean, sd float64) Outcome {
 	}
 	o.Detail = fmt.Sprintf("median %.6g, history mean %.6g, sd %.6g, z %.2f, limit %.2f", o.Value, mean, sd, z, p.Limit)
 	return o
-}
-
-func mean(xs []float64) float64 {
-	var s float64
-	for _, x := range xs {
-		s += x
-	}
-	return s / float64(len(xs))
-}
-
-func stdev(xs []float64, m float64) float64 {
-	var ss float64
-	for _, x := range xs {
-		ss += (x - m) * (x - m)
-	}
-	return math.Sqrt(ss / float64(len(xs)-1))
 }

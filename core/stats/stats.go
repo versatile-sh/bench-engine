@@ -280,25 +280,42 @@ func MinDetectableEffect(a []float64, n1, n2 int) float64 {
 	return 1.2533141373155003 * (Z95 + zPower80) * sigma / math.Abs(m) * math.Sqrt(1/float64(n1)+1/float64(n2))
 }
 
-// CV is the coefficient of variation: the sample standard deviation (n-1) over the mean; NaN for fewer than two values or a zero mean.
-func CV(xs []float64) float64 {
+// Stdev is the sample standard deviation (n-1) of xs; NaN for fewer than two values.
+func Stdev(xs []float64) float64 {
 	n := float64(len(xs))
 	if n < 2 {
 		return math.NaN()
 	}
+	m := mean(xs)
+	var ss float64
+	for _, x := range xs {
+		ss += (x - m) * (x - m)
+	}
+	return math.Sqrt(ss / (n - 1))
+}
+
+// Mean is the arithmetic mean of xs; NaN for no values.
+func Mean(xs []float64) float64 {
+	if len(xs) == 0 {
+		return math.NaN()
+	}
+	return mean(xs)
+}
+
+func mean(xs []float64) float64 {
 	var sum float64
 	for _, x := range xs {
 		sum += x
 	}
-	mean := sum / n
-	var ss float64
-	for _, x := range xs {
-		ss += (x - mean) * (x - mean)
+	return sum / float64(len(xs))
+}
+
+// CV is the coefficient of variation: the sample standard deviation over the mean; NaN for fewer than two values or a zero mean.
+func CV(xs []float64) float64 {
+	if m := Mean(xs); m != 0 {
+		return Stdev(xs) / m
 	}
-	if mean == 0 {
-		return math.NaN()
-	}
-	return math.Sqrt(ss/(n-1)) / mean
+	return math.NaN()
 }
 
 // Outliers counts the values outside the Tukey fences: mild beyond 1.5 and severe beyond 3 interquartile ranges from the quartiles.

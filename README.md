@@ -84,7 +84,9 @@ bench run -history bench/history.jsonl -session pr-1 bench/suite.json
 bench gate -history bench/history.jsonl -baseline main -current pr-1 -max-regression 5%
 bench gate -history bench/history.jsonl -baseline main -current pr-1 -policy instructions=static:2.1e9 -policy wall=z-score:3,window=30,min-sample=10
 bench changes -history bench/history.jsonl -metric wall -target suite-name
-bench history -file bench/history.jsonl
+bench history -file bench/history.jsonl -export hyperfine-json
+bench history -file bench/history.jsonl -session pr-1 -export github-benchmark
+bench gate -history bench/history.jsonl -baseline main -current pr-1 -format markdown >> "$GITHUB_STEP_SUMMARY"
 bench detect results.csv
 bench compare -metric instructions -a "./old" -b "./new"
 bench doctor -cpus 4-7
