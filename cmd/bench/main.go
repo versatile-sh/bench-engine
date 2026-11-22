@@ -14,6 +14,10 @@ func main() {
 	if err == nil {
 		return
 	}
+	var exit app.ExitError
+	if errors.As(err, &exit) {
+		os.Exit(exit.Code)
+	}
 	fmt.Fprintln(os.Stderr, err)
 	if errors.Is(err, app.ErrRegression) {
 		os.Exit(1)

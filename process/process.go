@@ -25,7 +25,10 @@ func (r Runner) Run(ctx context.Context, req port.Request) (schema.Sample, error
 		return schema.Sample{}, errors.New("empty command")
 	}
 	cmd := exec.CommandContext(ctx, req.Argv[0], req.Argv[1:]...)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = req.Dir, req.Out, req.Out
+	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = req.Dir, req.In, req.Out, req.Out
+	if req.Err != nil {
+		cmd.Stderr = req.Err
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = killGrace

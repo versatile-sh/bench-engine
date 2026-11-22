@@ -4,6 +4,8 @@ package history
 import (
 	"bufio"
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +18,7 @@ import (
 	"github.com/versatile-sh/bench-engine/schema"
 )
 
-var sources = []string{"bench run", "bench compare", "backfill"}
+var sources = []string{"bench run", "bench compare", "bench experiment", "backfill"}
 
 // Validate reports why a row may not enter the history: a missing identity field, an unknown mode or source, a bad date, an inverted interval or missing samples.
 func Validate(r schema.Row) error {
@@ -115,3 +117,10 @@ func Latest(rows []schema.Row, selector string) []schema.Row {
 
 // Round4 rounds to four decimals so history lines stay short and stable.
 func Round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
+
+// NewRunID returns a sortable identifier for one invocation: the UTC second and four random bytes.
+func NewRunID(now time.Time) string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return now.UTC().Format("20060102T150405Z") + "-" + hex.EncodeToString(b[:])
+}
