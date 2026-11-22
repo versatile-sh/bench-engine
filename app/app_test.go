@@ -209,3 +209,21 @@ func TestDetectReadsStdinAndAFile(t *testing.T) {
 		t.Fatalf("err=%v\n%s", err, out)
 	}
 }
+
+func TestCompareAndRunWriteAPrometheusTextFile(t *testing.T) {
+	prom := filepath.Join(t.TempDir(), "m.prom")
+	_, errOut, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-min-mem", "0", "-runs", "5", "-cpus", "", "-memory", "", "-a", "true", "-b", "true", "-metrics-file", prom)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	if m, _ := os.ReadFile(prom); !strings.Contains(string(m), `bench_wall_median_seconds{tool="B"`) {
+		t.Fatalf("%s", m)
+	}
+	suite := suiteFile(t, `{"name":"s","dir":".","runs":2,"commands":[{"name":"c","argv":["true"]}]}`)
+	if _, _, err := run(t, env(t, ""), "run", "-lock", "", "-log", "", "-min-mem", "0", "-metrics-file", prom, suite); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := os.ReadFile(prom); !strings.Contains(string(m), `tool="c"`) {
+		t.Fatalf("%s", m)
+	}
+}

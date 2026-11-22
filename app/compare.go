@@ -77,6 +77,10 @@ func compareCmd(env Env, args []string, out, errOut io.Writer) error {
 			return err
 		}
 	}
+	rows := service.CompareRows(inv.meta, [2]string{"A", "B"}, *cpus, cmp)
+	if err := mf.exportMetrics(rows); err != nil {
+		return err
+	}
 	if *format == "json" {
 		return json.NewEncoder(out).Encode(struct {
 			RunID   string           `json:"run_id"`

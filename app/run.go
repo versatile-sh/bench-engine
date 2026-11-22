@@ -62,5 +62,10 @@ func runCmd(env Env, args []string, out, errOut io.Writer) error {
 		inv.engine.Log.InfoContext(ctx, "history appended", "file", mf.history, "rows", len(rows))
 		fmt.Fprintf(errOut, "appended %d rows to %s (session %s)\n", len(rows), mf.history, inv.meta.Session)
 	}
+	if len(results) > 0 {
+		if err := mf.exportMetrics(service.SuiteRows(inv.meta, results)); err != nil {
+			return errors.Join(runErr, err)
+		}
+	}
 	return runErr
 }

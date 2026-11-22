@@ -38,6 +38,7 @@ const usage = `usage:
   bench history -file f [-format table|json]
   bench detect [file.csv]
 measuring commands also take: [-lock path] [-lock-wait 30m] [-min-mem 10G] [-log file]
+  [-metrics-file file]
 exit status: 0 ok, 1 regression proven, 2 error`
 
 // Env is what the composition root reads from the process; tests replace it.
@@ -83,6 +84,7 @@ type measureFlags struct {
 	session  string
 	commit   string
 	seed     uint64
+	metrics  string
 }
 
 func (m *measureFlags) bind(fs *flag.FlagSet, env Env) {
@@ -93,6 +95,7 @@ func (m *measureFlags) bind(fs *flag.FlagSet, env Env) {
 	fs.StringVar(&m.history, "history", "", "history file to append rows to")
 	fs.StringVar(&m.session, "session", "", "session id of the rows, default the run id")
 	fs.StringVar(&m.commit, "commit", "", "commit of the code under test, default git HEAD of the working directory")
+	fs.StringVar(&m.metrics, "metrics-file", "", "write the rows in Prometheus text format to this file")
 	fs.Uint64Var(&m.seed, "seed", 1, "seed of the bootstrap")
 }
 
