@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-22
+
 ### Added
 
 - Instruction-count mode: `-metric instructions`, `cycles`, `branch-misses` on `bench compare` and `bench run`, read with `perf stat`, run through the same statistics and proof rule as time; a missing perf or PMU is an error, never a fallback. History rows keep the counter series.
@@ -13,6 +15,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Threshold policies per metric on `bench gate` (`-policy`, or `policies` in a suite): `static`, `percentage`, `z-score`, `ignore`, with `window` and `min-sample`; the proof rule is the default `statistical` policy.
 - `bench changes`: change-point detection over a history series with E-Divisive means and a seeded permutation test, printing each change point with its commit, session and magnitude.
 - `bench history -export hyperfine-json` (hyperfine 2.0 schema, checked against a real export) and `-export github-benchmark` (customSmallerIsBetter); `-format markdown` on `compare` and `gate` for GitHub step summaries.
+- `bench bisect`: walks the commits between a good and a bad ref in a temporary git worktree, builds and measures each commit it must judge, applies the proof rule against good and finds the first slower commit, with the history as a cache; it states the monotonic assumption of asv.
+
+### Changed
+
+- `bench gate` and `bench compare` print `insufficient samples` instead of a verdict below 9 samples per side.
+- The history sources accept `bench bisect`.
 
 ## [0.1.0] - 2026-11-22
 
@@ -27,5 +35,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - JSON logs (slog), a run id on every log line and history row, and a Prometheus text file export.
 - The statistics with reference values; the README generator and lint of the Versatile standard.
 
-[Unreleased]: https://github.com/versatile-sh/bench-engine/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/versatile-sh/bench-engine/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/versatile-sh/bench-engine/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/versatile-sh/bench-engine/releases/tag/v0.1.0

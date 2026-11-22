@@ -87,6 +87,7 @@ bench changes -history bench/history.jsonl -metric wall -target suite-name
 bench history -file bench/history.jsonl -export hyperfine-json
 bench history -file bench/history.jsonl -session pr-1 -export github-benchmark
 bench gate -history bench/history.jsonl -baseline main -current pr-1 -format markdown >> "$GITHUB_STEP_SUMMARY"
+bench bisect -good v1.0.0 -bad HEAD -build "go build -o app ." -run "./app"
 bench detect results.csv
 bench compare -metric instructions -a "./old" -b "./new"
 bench doctor -cpus 4-7

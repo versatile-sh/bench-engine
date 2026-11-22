@@ -57,6 +57,14 @@ Each change point prints its date, session and commit (the first row of the new 
 
 `-format markdown` on `compare` and `gate` writes a table of the same evidence (ratio, interval, Holm p, verdict) and the policy checks, for `$GITHUB_STEP_SUMMARY`.
 
+## Bisecting
+
+`bench bisect -good <ref> -bad <ref> -build "<cmd>" -run "<cmd>" [-metric wall]` finds the first commit of the range that is proven slower than good. It resolves both refs with git, lists the commits reachable from bad and not from good (oldest first, `git rev-list --reverse --topo-order`, merges flattened), and checks each commit out in a temporary worktree of the repository, never in your working copy; the worktree is removed when the command ends, also on error. At a commit it runs `-build` through `sh -c`, then `-warmup` and `-runs` runs of `-run` (split on spaces, pinned and capped like `compare`), and applies the proof rule of the comparison against the samples of good: a commit is bad when a selected metric is a proven regression (the ratio over `1 + max-regression`, the bootstrap interval excluding it, the Holm-corrected p below alpha). Good is measured first, then bad (which must itself be a proven regression, or there is nothing to bisect), then a binary search judges about log2(n) commits in between.
+
+The assumption is asv's: the range is monotonic, so once a commit is slower every later one is. A regression that appears and is fixed, or two regressions, can send the search to a wrong commit; the table lists every judged commit with its evidence so you can see it. Commits are measured one after the other, not interleaved, so a drift of the machine hits them unevenly: run `bench doctor` first and keep the machine quiet. A run must exit 0 to count; a build that fails stops the search with the build output, and fewer than 9 valid runs at a commit stops it too (the 9-sample floor).
+
+With `-history`, every measured commit is appended as a row (tool `bisect`, the commit, the target and a note with the run command, metrics and run count) and reused on the next search that has the same commit, target, run command and metrics, so repeating or extending a bisection measures only what is new.
+
 ## Outliers
 
 Every result reports the values outside the Tukey fences of each sample: mild beyond 1.5 and severe beyond 3 interquartile ranges from the quartiles (linear interpolation, as Criterion.rs does). They are flagged and kept: the median, the bootstrap and the rank test are already robust to them, and dropping a slow run is a decision the reader should make.
@@ -102,4 +110,4 @@ Limits:
 
 ## Not built yet
 
-Per-phase timing when a suite defines phases, Go profile capture with a pprof top-N diff, `bench bisect` (walking commits with the same rule to find the first significant regression), and an OTLP export. Their design is in [integration.md](integration.md).
+Per-phase timing when a suite defines phases, Go profile capture with a pprof top-N diff, a Valgrind or callgrind fallback for instruction counts where the PMU is hidden, a skip verdict for commits that do not build in `bench bisect`, and an OTLP export. Their design is in [integration.md](integration.md).

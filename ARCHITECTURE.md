@@ -7,17 +7,23 @@ bench-engine is a Go library and one command, `bench`. It depends on no other en
 | Folder | Role | May import |
 |---|---|---|
 | `schema/` | Data every layer shares: `Sample`, `Suite`, `Command`, `Row`, `Env` | the standard library |
-| `port/` | What the service needs from outside: `Clock`, `Runner`, `Locker`, `Gauge`, `History` | `schema` |
+| `port/` | What the service needs from outside: `Clock`, `Runner`, `Locker`, `Gauge`, `History`, `Counter`, `Repo` | `schema` |
 | `core/stats` | Medians, bootstrap, Mann-Whitney, Hodges-Lehmann, Cliff, Holm, Wilson, McNemar, minimum detectable effect. Pure | the standard library |
 | `core/suite` | Suite parsing with `${VAR}` expansion, the cgroup/taskset/nice wrap | `schema` |
 | `core/sample` | The metrics (wall, CPU, peak RSS) and the summary of samples | `schema` |
 | `core/verdict` | Ratio, interval, p-value, effect sizes, Holm correction and the proof rule | `core/stats` |
 | `core/history` | Row validation, JSON lines encoding, selection by session or commit | `schema` |
 | `core/gate` | Baseline against current over a history | `core/*` |
+| `core/counters` | Mapping of the hardware-counter metrics to perf events and the parser of `perf stat -x,` | the standard library |
+| `core/policy` | Threshold policies (static, percentage, z-score, window, min-sample, ignore) | `core/stats`, `core/verdict` |
+| `core/changepoint` | E-Divisive means with a seeded permutation test | `core/stats` |
+| `core/bisect` | Binary search over a monotonic range | the standard library |
+| `core/doctor` | Judgement of the machine settings | `core/suite` |
+| `core/export` | hyperfine JSON, github-action-benchmark JSON and Markdown tables | `core/*` |
 | `core/detect` | Recall and McNemar from a CSV | `core/stats` |
 | `core/metrics` | Prometheus text rendering of rows | `schema` |
 | `service/` | Suites, A/B comparison and row building, under the lock and the memory check | `core`, `port`, `schema` |
-| `process/` `flock/` `meminfo/` `hostinfo/` `historyfile/` | The adapters: os/exec with rusage, flock(2), `/proc/meminfo`, `/proc` and `/sys`, the history file | `port`, `core`, `schema` |
+| `process/` `flock/` `meminfo/` `hostinfo/` `historyfile/` `perfstat/` `gitrepo/` | The adapters: os/exec with rusage, flock(2), `/proc/meminfo`, `/proc` and `/sys`, the history file, perf stat, the git command line | `port`, `core`, `schema` |
 | `app/` | The command line, the composition root, logs, the exit-code contract | everything |
 | `cmd/bench/` | `main` | `app` |
 
@@ -39,4 +45,7 @@ app: print, append to the history, write the metrics file, exit 0, 1 or 2
 - The history row keeps the raw samples, because the gate needs a Mann-Whitney test and a bootstrap, which a median and an interval cannot give.
 - The lock is held for the whole invocation, not per run, so two invocations never interleave their runs.
 - The memory check fails the run instead of waiting: a machine short of memory gives numbers nobody should trust.
+- Counters, policies, change points, exports and the bisect search take series, rows or a judge function, not a process, so they work on samples from any source.
+- perf stat is the innermost wrapper and writes to a private file, so the counts exclude `systemd-run`, `taskset` and `nice`; a counter that cannot be read is an error, never a fallback to time.
+- Bisect measures in a temporary worktree and uses the history as its cache.
 - There is no dependency on plugkit, another engine or an event bus; see [docs/integration.md](docs/integration.md).

@@ -48,7 +48,7 @@ Add it to the `check` task (`{ task = "bench-gate" }`) or to the pre-push hook. 
 
 ## The JSON report
 
-`bench gate -format json` and `bench compare -format json` print one JSON document; `bench history -format json` and `bench detect -format json` print history rows and the detection report. Numbers that cannot be computed are `null`. A gate report:
+`bench gate -format json` and `bench compare -format json` print one JSON document; `bench history -format json`, `bench changes -format json`, `bench bisect -format json` and `bench detect -format json` print history rows and the detection report. Numbers that cannot be computed are `null`. A gate report:
 
 ```json
 {"baseline":"main","current":"pr-1","fail":true,"missing":[],
@@ -79,7 +79,6 @@ The packages under `core/` are pure and importable (`core/stats`, `core/verdict`
 - A read-only HTTP/JSON endpoint over a history file, in the way adaptable-app reads the agents-engine adapter as plain JSON.
 - Per-phase timing when a suite defines phases, so a regression names the phase.
 - Go profile capture (`-cpuprofile`, `-memprofile` passthrough) with a pprof top-N diff between baseline and current.
-- `bench bisect -good <commit> -bad <commit> -- <build+run cmd>`, walking commits with the same proof rule to find the first significant regression.
 - An OTLP metrics and trace export behind a flag, only if it adds no heavy dependency; the Prometheus file is the local export today.
 
 ## Other Versatile engines

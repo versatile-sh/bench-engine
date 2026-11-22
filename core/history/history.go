@@ -16,7 +16,7 @@ import (
 	"github.com/versatile-sh/bench-engine/schema"
 )
 
-var sources = []string{"bench run", "bench compare", "backfill"}
+var sources = []string{"bench run", "bench compare", "bench bisect", "backfill"}
 
 // Validate reports why a row may not enter the history: a missing identity field, an unknown mode or source, a bad date, an inverted interval or missing samples.
 func Validate(r schema.Row) error {

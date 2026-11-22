@@ -52,3 +52,12 @@ type Counting interface {
 	Read() (map[string]int64, error)
 	Close()
 }
+
+// Repo is the source repository of a bisection: it names commits and checks them out in a temporary worktree it removes on Close.
+type Repo interface {
+	Resolve(ctx context.Context, ref string) (string, error)
+	Range(ctx context.Context, good, bad string) ([]string, error)
+	Subject(ctx context.Context, commit string) (string, error)
+	Checkout(ctx context.Context, commit string) (dir string, err error)
+	Close(ctx context.Context) error
+}

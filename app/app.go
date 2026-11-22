@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the bench version recorded in every history row.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // ErrRegression is returned by gate when a regression is proven, so main exits with status 1; every other error exits 2.
 var ErrRegression = errors.New("regression proven")
@@ -36,6 +36,7 @@ const usage = `usage:
   bench run [-metric instructions,cycles,branch-misses] [-out dir] [-history file] [-session id] [-commit sha] suite.json
   bench compare -a "cmd A" -b "cmd B" [-metric wall,cpu,rss|instructions,cycles,branch-misses] [-runs N] [-warmup W] [-cpus 0-3] [-memory 8G] [-seed S] [-history file] [-format text|json|markdown]
   bench gate -history file -baseline <session|commit> -current <session|commit> [-max-regression 5%] [-alpha 0.05] [-policy metric=spec]... [-suite suite.json] [-format text|json|markdown]
+  bench bisect -good ref -bad ref -build "cmd" -run "cmd" [-metric wall] [-repo dir] [-runs 10] [-history file] [-format text|json]
   bench changes -history file -target id [-metric wall] [-min-size 5] [-permutations 499] [-alpha 0.01] [-seed S] [-format text|json]
   bench history -file f [-session s] [-format table|json | -export hyperfine-json|github-benchmark]
   bench detect [file.csv]
@@ -72,6 +73,8 @@ func Run(env Env, args []string, out, errOut io.Writer) error {
 		return gateCmd(env, args[1:], out, errOut)
 	case "history":
 		return historyCmd(args[1:], out, errOut)
+	case "bisect":
+		return bisectCmd(env, args[1:], out, errOut)
 	case "changes":
 		return changesCmd(args[1:], out, errOut)
 	case "doctor":
