@@ -86,6 +86,9 @@ func printGate(out io.Writer, rep gate.Report, o verdict.Options) {
 		for _, c := range e.Checks {
 			fmt.Fprintf(out, "  %s: %s: policy %s: %s\n", c.Name, c.Class, c.Policy, c.Detail)
 		}
+		for _, u := range e.Unjudged {
+			fmt.Fprintf(out, "  not judged, one side has no samples: %s\n", u)
+		}
 	}
 	for _, k := range rep.Missing {
 		fmt.Fprintf(out, "\nnot compared, no baseline row: %s\n", k)

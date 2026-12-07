@@ -1,5 +1,5 @@
 // Package stats holds the small-sample statistics bench reports: medians, a bootstrap interval for a ratio of medians,
-// the Mann-Whitney U test, Hodges-Lehmann and Cliff effect sizes, Holm correction, the Wilson interval and McNemar. It is pure.
+// the Mann-Whitney U and Wilcoxon signed-rank tests, Hodges-Lehmann and Cliff effect sizes, Holm correction, the Wilson interval and McNemar. It is pure.
 package stats
 
 import (
@@ -22,6 +22,23 @@ func Median(xs []float64) float64 {
 		return s[n/2]
 	}
 	return (s[n/2-1] + s[n/2]) / 2
+}
+
+func sortedMedian(xs []float64) float64 {
+	if len(xs) <= 32 {
+		for i := 1; i < len(xs); i++ {
+			for j := i; j > 0 && xs[j] < xs[j-1]; j-- {
+				xs[j], xs[j-1] = xs[j-1], xs[j]
+			}
+		}
+	} else {
+		slices.Sort(xs)
+	}
+	n := len(xs)
+	if n%2 == 1 {
+		return xs[n/2]
+	}
+	return (xs[n/2-1] + xs[n/2]) / 2
 }
 
 // Min returns the smallest of xs; NaN for no values.
@@ -48,7 +65,7 @@ func BootstrapRatioCI(a, b []float64, resamples int, seed uint64, level float64)
 		for i := range rb {
 			rb[i] = b[rng.IntN(len(b))]
 		}
-		if r := Median(rb) / Median(ra); !math.IsNaN(r) {
+		if r := sortedMedian(rb) / sortedMedian(ra); !math.IsNaN(r) {
 			ratios = append(ratios, r)
 		}
 	}
@@ -154,6 +171,78 @@ func uCounts(m, n int) []float64 {
 		}
 	}
 	return poly
+}
+
+// WilcoxonSignedRankP returns the two-sided p-value of the Wilcoxon signed-rank test that the paired differences d are centred
+// on zero; zeros are dropped, exact without ties up to 25 values, else normal with tie and continuity correction.
+func WilcoxonSignedRankP(d []float64) float64 {
+	nz := make([]float64, 0, len(d))
+	for _, v := range d {
+		if v != 0 && !math.IsNaN(v) {
+			nz = append(nz, v)
+		}
+	}
+	n := len(nz)
+	if n == 0 {
+		return 1
+	}
+	slices.SortFunc(nz, func(x, y float64) int {
+		switch ax, ay := math.Abs(x), math.Abs(y); {
+		case ax < ay:
+			return -1
+		case ax > ay:
+			return 1
+		}
+		return 0
+	})
+	var wPlus, tieTerm float64
+	for i := 0; i < n; {
+		j := i
+		for j < n && math.Abs(nz[j]) == math.Abs(nz[i]) {
+			j++
+		}
+		mid := float64(i+1+j) / 2
+		for k := i; k < j; k++ {
+			if nz[k] > 0 {
+				wPlus += mid
+			}
+		}
+		t := float64(j - i)
+		tieTerm += t*t*t - t
+		i = j
+	}
+	if tieTerm == 0 && n <= exactMax {
+		return signedRankExactP(int(math.Round(wPlus)), n)
+	}
+	fn := float64(n)
+	variance := fn*(fn+1)*(2*fn+1)/24 - tieTerm/48
+	if variance <= 0 {
+		return 1
+	}
+	z := math.Max(math.Abs(wPlus-fn*(fn+1)/4)-0.5, 0) / math.Sqrt(variance)
+	return math.Min(1, math.Erfc(z/math.Sqrt2))
+}
+
+func signedRankExactP(w, n int) float64 {
+	size := n*(n+1)/2 + 1
+	counts := make([]float64, size)
+	counts[0] = 1
+	for r := 1; r <= n; r++ {
+		for k := size - 1; k >= r; k-- {
+			counts[k] += counts[k-r]
+		}
+	}
+	var total, lower, upper float64
+	for k, c := range counts {
+		total += c
+		if k <= w {
+			lower += c
+		}
+		if k >= w {
+			upper += c
+		}
+	}
+	return math.Min(1, 2*math.Min(lower, upper)/total)
 }
 
 // Wilson returns the Wilson score interval for k successes in n trials at the normal quantile z (Z95 for 95%).
@@ -278,6 +367,21 @@ func MinDetectableEffect(a []float64, n1, n2 int) float64 {
 	}
 	sigma := 1.4826 * Median(dev)
 	return 1.2533141373155003 * (Z95 + zPower80) * sigma / math.Abs(m) * math.Sqrt(1/float64(n1)+1/float64(n2))
+}
+
+// PairedMinDetectableEffect is the rough relative shift a paired comparison of the per-round log ratios detects at the
+// two-sided 5% level with 80% power: (z95 + z80) * robust sd / sqrt(n), the signed-rank test being nearly as efficient as t.
+func PairedMinDetectableEffect(logRatios []float64) float64 {
+	n := len(logRatios)
+	if n < 2 {
+		return math.NaN()
+	}
+	m := Median(logRatios)
+	dev := make([]float64, n)
+	for i, v := range logRatios {
+		dev[i] = math.Abs(v - m)
+	}
+	return math.Expm1((Z95 + zPower80) * 1.4826 * Median(dev) / math.Sqrt(float64(n)) / math.Sqrt(3/math.Pi))
 }
 
 // Stdev is the sample standard deviation (n-1) of xs; NaN for fewer than two values.

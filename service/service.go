@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/versatile-sh/bench-engine/core/counters"
 	"github.com/versatile-sh/bench-engine/core/suite"
 	"github.com/versatile-sh/bench-engine/port"
 	"github.com/versatile-sh/bench-engine/schema"
@@ -124,9 +125,24 @@ func (e Engine) Once(ctx context.Context, s schema.Suite, argv []string, cpus st
 	return sm, timedOut, nil
 }
 
+// ProbeCounters counts a trivial command (true) under the counter once, before any measurement, and returns the error
+// that makes the metrics unavailable (wrapping counters.ErrUnavailable when the machine cannot count), or nil.
+func (e Engine) ProbeCounters(ctx context.Context, metrics []string) error {
+	cnt, err := e.startCounting(metrics)
+	if err != nil {
+		return err
+	}
+	defer cnt.Close()
+	if _, err := e.Runner.Run(ctx, port.Request{Out: io.Discard, Argv: append(slices.Clone(cnt.Prefix()), "true")}); err != nil {
+		return fmt.Errorf("%w: the probe under the counter failed: %w", counters.ErrUnavailable, err)
+	}
+	_, err = cnt.Read()
+	return err
+}
+
 func (e Engine) startCounting(metrics []string) (port.Counting, error) {
 	if e.Counter == nil {
-		return nil, errors.New("hardware counters requested but no counter is configured")
+		return nil, fmt.Errorf("%w: no counter is configured", counters.ErrUnavailable)
 	}
 	return e.Counter.Start(metrics)
 }

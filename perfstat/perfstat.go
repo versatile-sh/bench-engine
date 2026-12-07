@@ -30,7 +30,7 @@ func (c Counter) Start(metrics []string) (port.Counting, error) {
 	}
 	path, err := exec.LookPath(bin)
 	if err != nil {
-		return nil, fmt.Errorf("perf is required for %v: %w", metrics, err)
+		return nil, fmt.Errorf("%w: perf is required for %v: %w", counters.ErrUnavailable, metrics, err)
 	}
 	list, err := counters.Events(metrics)
 	if err != nil {

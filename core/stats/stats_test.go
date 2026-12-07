@@ -327,3 +327,104 @@ func TestTukeyFencesByHand(t *testing.T) {
 		t.Fatal("no outliers in a plain series, nothing flagged below four values")
 	}
 }
+
+func referenceRatioCI(a, b []float64, resamples int, seed uint64, level float64) (lo, hi float64) {
+	rng := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
+	ra, rb := make([]float64, len(a)), make([]float64, len(b))
+	var ratios []float64
+	for range resamples {
+		for i := range ra {
+			ra[i] = a[rng.IntN(len(a))]
+		}
+		for i := range rb {
+			rb[i] = b[rng.IntN(len(b))]
+		}
+		if r := stats.Median(rb) / stats.Median(ra); !math.IsNaN(r) {
+			ratios = append(ratios, r)
+		}
+	}
+	slices.Sort(ratios)
+	alpha := 1 - level
+	n := float64(len(ratios))
+	return ratios[int(math.Floor(alpha/2*n))], ratios[min(len(ratios)-1, int(math.Ceil((1-alpha/2)*n))-1)]
+}
+
+func TestBootstrapRatioCIIsIdenticalToSortingFreshCopies(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	for trial := range 50 {
+		a, b := make([]float64, 5+trial%13), make([]float64, 4+trial%17)
+		for i := range a {
+			a[i] = 1 + rng.NormFloat64()*0.05
+		}
+		for i := range b {
+			b[i] = math.Round((1+rng.NormFloat64()*0.05)*100) / 100
+		}
+		lo, hi := stats.BootstrapRatioCI(a, b, 2000, uint64(trial), 0.95)
+		wlo, whi := referenceRatioCI(a, b, 2000, uint64(trial), 0.95)
+		if lo != wlo || hi != whi {
+			t.Fatalf("trial %d: [%v, %v], want [%v, %v]", trial, lo, hi, wlo, whi)
+		}
+	}
+}
+
+func TestBootstrapRatioCIAllocatesOnlyItsBuffers(t *testing.T) {
+	a := []float64{1, 1.01, 0.99, 1.02, 0.98, 1.03, 0.97, 1.0, 1.01}
+	if n := testing.AllocsPerRun(5, func() { stats.BootstrapRatioCI(a, a, 10000, 1, 0.95) }); n > 5 {
+		t.Fatalf("%v allocations, want at most 5 whatever the resamples", n)
+	}
+}
+
+func TestWilcoxonSignedRankExactAgreesWithEnumeratingEverySign(t *testing.T) {
+	for n := 1; n <= 12; n++ {
+		mags := make([]float64, n)
+		for i := range mags {
+			mags[i] = float64(i + 1)
+		}
+		total := 1 << n
+		dist := make([]int, n*(n+1)/2+1)
+		for mask := range total {
+			w := 0
+			for i := range n {
+				if mask&(1<<i) != 0 {
+					w += i + 1
+				}
+			}
+			dist[w]++
+		}
+		for _, mask := range []int{0, 1, total / 3, total - 1} {
+			d := make([]float64, n)
+			w := 0
+			for i := range n {
+				d[i] = -mags[i]
+				if mask&(1<<i) != 0 {
+					d[i], w = mags[i], w+i+1
+				}
+			}
+			var lower, upper int
+			for k, c := range dist {
+				if k <= w {
+					lower += c
+				}
+				if k >= w {
+					upper += c
+				}
+			}
+			want := math.Min(1, 2*float64(min(lower, upper))/float64(total))
+			near(t, "signed-rank p", stats.WilcoxonSignedRankP(d), want, 1e-12)
+		}
+	}
+}
+
+func TestWilcoxonSignedRankDropsZerosAndHandlesTies(t *testing.T) {
+	if p := stats.WilcoxonSignedRankP([]float64{0, 0, 0}); p != 1 {
+		t.Fatalf("all zero p = %v, want 1", p)
+	}
+	d := []float64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 0}
+	n, tie := 11.0, 11.0*11*11-11
+	w := 10 * 6.0
+	z := (math.Abs(w-n*(n+1)/4) - 0.5) / math.Sqrt(n*(n+1)*(2*n+1)/24-tie/48)
+	near(t, "tied p", stats.WilcoxonSignedRankP(d), math.Erfc(z/math.Sqrt2), 1e-12)
+	if p := stats.WilcoxonSignedRankP([]float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}); p > 0.002 {
+		t.Fatalf("ten positive differences p = %v", p)
+	}
+}

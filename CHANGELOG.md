@@ -4,6 +4,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- `core/calibrate`: the verdict's detection rate per effect size and its A/A false-positive rate on seeded synthetic series (lognormal jitter, a shared per-round host factor, drift); tests pin the minimum detectable effect and keep A/A false positives under alpha across three Holm-corrected metrics; `-calibrate.trials=N` prints the full table.
+- `stats.WilcoxonSignedRankP`, `stats.PairedMinDetectableEffect`, `verdict.EvaluatePaired` and `Result.Method` (`method` in JSON).
+- `bench compare -test paired|unpaired`, `-order abba|abab` and `-counters require|auto`; `Engine.ProbeCounters` and `Comparison.Paired`; `perfstat` wraps a missing perf binary in `counters.ErrUnavailable`.
+- `bench gate` lists a metric only one side carries as not judged (`unjudged` in JSON).
+
+### Changed
+
+- `bench compare` runs rounds in ABBA order and judges them with the paired Wilcoxon signed-rank test by default; `-order abab -test unpaired` restores the earlier behaviour.
+- `bench compare` with counters probes `perf` once before measuring, so a machine that cannot count fails before any run.
+- The bootstrap sorts its resamples in place: the same intervals for the same seed, about 4x faster at 10,000 resamples.
+
+### Fixed
+
+- The fake `perf` of the app tests read nanoseconds with a leading zero as octal and failed about one run in ten.
+
 ## [0.2.0] - 2026-11-22
 
 ### Added

@@ -34,9 +34,16 @@ type Options struct {
 	Seed          uint64
 }
 
-// Result is the evidence for one metric of one pair of series: B is the candidate, A the reference.
+// The tests behind a Result's p-value.
+const (
+	MannWhitney = "mann-whitney"
+	SignedRank  = "wilcoxon-signed-rank"
+)
+
+// Result is the evidence for one metric of one pair of series: B is the candidate, A the reference; Method names the test.
 type Result struct {
 	Name    string
+	Method  string
 	NA, NB  int
 	MedianA float64
 	MedianB float64
@@ -67,9 +74,31 @@ func Evaluate(name string, a, b []float64, o Options) Result {
 	lo, hi := stats.BootstrapRatioCI(a, b, o.resamples(), o.Seed, 0.95)
 	ma, mb := stats.Median(a), stats.Median(b)
 	return Result{
-		Name: name, NA: len(a), NB: len(b), MedianA: ma, MedianB: mb, Ratio: mb / ma, Lo: lo, Hi: hi,
+		Name: name, Method: MannWhitney, NA: len(a), NB: len(b), MedianA: ma, MedianB: mb, Ratio: mb / ma, Lo: lo, Hi: hi,
 		P: stats.MannWhitneyP(a, b), Shift: stats.HodgesLehmann(a, b), Cliff: stats.CliffsDelta(a, b),
 		MDE: stats.MinDetectableEffect(a, len(a), len(b)), OutA: stats.Tukey(a), OutB: stats.Tukey(b), Class: NoChange,
+	}
+}
+
+// EvaluatePaired judges rounds where a[i] and b[i] ran back to back: the ratio is the median per-round ratio b/a, its
+// bootstrap resamples rounds and the p-value is the Wilcoxon signed-rank test of b-a. Extra values on one side are ignored.
+func EvaluatePaired(name string, a, b []float64, o Options) Result {
+	n := min(len(a), len(b))
+	a, b = a[:n], b[:n]
+	diffs := make([]float64, n)
+	var ratios, logs []float64
+	for i := range n {
+		diffs[i] = b[i] - a[i]
+		if a[i] > 0 && b[i] > 0 {
+			ratios = append(ratios, b[i]/a[i])
+			logs = append(logs, math.Log(b[i]/a[i]))
+		}
+	}
+	lo, hi := stats.BootstrapMedianCI(ratios, o.resamples(), o.Seed, 0.95)
+	return Result{
+		Name: name, Method: SignedRank, NA: n, NB: n, MedianA: stats.Median(a), MedianB: stats.Median(b),
+		Ratio: stats.Median(ratios), Lo: lo, Hi: hi, P: stats.WilcoxonSignedRankP(diffs), Shift: stats.Median(diffs),
+		Cliff: stats.CliffsDelta(a, b), MDE: stats.PairedMinDetectableEffect(logs), OutA: stats.Tukey(a), OutB: stats.Tukey(b), Class: NoChange,
 	}
 }
 
@@ -109,6 +138,9 @@ func Decide(rs []Result, o Options) {
 func (r Result) Describe() string {
 	s := fmt.Sprintf("%s: %s: ratio %.3fx, 95%% CI [%.3f, %.3f], p %s, Holm p %s, shift %+.4g, Cliff's delta %+.2f, n %d/%d",
 		r.Name, r.Class, r.Ratio, r.Lo, r.Hi, pText(r.P), pText(r.PAdj), r.Shift, r.Cliff, r.NA, r.NB)
+	if r.Method == SignedRank {
+		s += ", paired by round"
+	}
 	if r.Class == Insufficient {
 		s += fmt.Sprintf("; no verdict: at least %d samples per side are needed", MinSamples)
 	}
@@ -145,6 +177,7 @@ func (r Result) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(struct {
 		Name    string         `json:"name"`
+		Method  string         `json:"method,omitempty"`
 		NA      int            `json:"n_a"`
 		NB      int            `json:"n_b"`
 		MedianA *float64       `json:"median_a"`
@@ -160,5 +193,5 @@ func (r Result) MarshalJSON() ([]byte, error) {
 		OutA    stats.Outliers `json:"outliers_a"`
 		OutB    stats.Outliers `json:"outliers_b"`
 		Class   Class          `json:"verdict"`
-	}{r.Name, r.NA, r.NB, n(r.MedianA), n(r.MedianB), n(r.Ratio), n(r.Lo), n(r.Hi), n(r.P), n(r.PAdj), n(r.Shift), n(r.Cliff), n(r.MDE), r.OutA, r.OutB, r.Class})
+	}{r.Name, r.Method, r.NA, r.NB, n(r.MedianA), n(r.MedianB), n(r.Ratio), n(r.Lo), n(r.Hi), n(r.P), n(r.PAdj), n(r.Shift), n(r.Cliff), n(r.MDE), r.OutA, r.OutB, r.Class})
 }

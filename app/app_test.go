@@ -92,7 +92,7 @@ func TestCompareReportsProofForEveryMetricAndAppendsHistory(t *testing.T) {
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n")[1:] {
 		order = append(order, strings.Split(line, "\t")[1])
 	}
-	if strings.Join(order, "") != "ABABABABABABABABABAB" {
+	if strings.Join(order, "") != "ABBAABBAABBAABBAABBA" {
 		t.Errorf("order %v", order)
 	}
 	rows, err := historyfile.Store{Path: hist}.Read()
