@@ -125,3 +125,15 @@ func TestAPolicyReadsTheHistoryBeforeTheCurrentRows(t *testing.T) {
 		}
 	}
 }
+
+func TestAGateNamesAMetricOnlyOneSideCarries(t *testing.T) {
+	base := row("base", 1, 1)
+	base.Counters = map[string][]float64{"instructions": series(1e6)}
+	rep, err := gate.Evaluate([]schema.Row{base, row("cur", 1, 1)}, "base", "cur", opts, nil)
+	if err != nil || rep.Fail {
+		t.Fatalf("fail=%v err=%v", rep.Fail, err)
+	}
+	if u := rep.Entries[0].Unjudged; len(u) != 1 || u[0] != "instructions (only the baseline carries it)" {
+		t.Fatalf("unjudged %q", u)
+	}
+}

@@ -30,7 +30,7 @@ bench-engine is a Go library and one command, `bench`. It runs any command of yo
 | Command | Does |
 |---|---|
 | `bench run` | Runs a suite file: warm-up, cold runs, CPU pinning, a memory cap, a timeout; prints every run and appends history rows |
-| `bench compare` | Interleaves two commands (ABAB) and reports the ratio, its bootstrap interval, the Mann-Whitney p-value, effect sizes and a Holm correction |
+| `bench compare` | Interleaves two commands (ABBA by default) and reports the ratio, its bootstrap interval, the paired Wilcoxon signed-rank (or Mann-Whitney) p-value, effect sizes and a Holm correction |
 | `bench gate` | Compares two sessions or commits of a history and exits 1 only on a proven regression |
 | `bench history` | Prints the history as a table or JSON |
 | `bench experiment` | Runs a control and a candidate side by side on the same input, returns the control's output, records mismatches and timing, and reports the mismatch rate with a Wilson interval |
@@ -119,7 +119,7 @@ Exit status: 0 ok, 1 regression proven, 2 error. How a project adopts it: [docs/
 | `-max-regression`, `-alpha` | `5%`, `0.05` | The proof thresholds of `gate` |
 | `-policy`, `-suite` | none | Per-metric policies of `gate`: `static`, `percentage`, `z-score`, `ignore`, `window`, `min-sample`; the proof rule stays the default |
 
-`-metric` of `compare` and `run` picks the metrics: `wall`, `cpu`, `rss`, and the hardware counters `instructions`, `cycles`, `branch-misses` read through `perf stat` (see [docs/methodology.md](docs/methodology.md)); there is no fallback to time when `perf` or the PMU is missing.
+`-metric` of `compare` and `run` picks the metrics: `wall`, `cpu`, `rss`, and the hardware counters `instructions`, `cycles`, `branch-misses` read through `perf stat` (see [docs/methodology.md](docs/methodology.md)); there is no silent fallback to time when `perf` or the PMU is missing: `compare` probes once and fails, or with `-counters auto` judges wall and CPU time and says so. `-order abba|abab` and `-test paired|unpaired` pick the order of each round and the test.
 
 A suite file names a directory, an environment, a CPU list or several (`cpu_sets`), a niceness, `memory_max`, `timeout_s`, `counters`, the warm-up and run counts and the commands; a command may set `ok_exit`, `cold_runs` with `reset` paths or a `reset_cmd`. `${VAR}` is expanded from the environment and an unset one is an error.
 

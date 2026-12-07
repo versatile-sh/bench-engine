@@ -8,10 +8,11 @@ bench-engine is a Go library and one command, `bench`. It depends on no other en
 |---|---|---|
 | `schema/` | Data every layer shares: `Sample`, `Suite`, `Command`, `Row`, `Env`, `Trial` | the standard library |
 | `port/` | What the service needs from outside: `Clock`, `Runner`, `Locker`, `Gauge`, `History`, `Publisher`, `Counter`, `Repo` | `schema` |
-| `core/stats` | Medians, bootstrap, Mann-Whitney, Hodges-Lehmann, Cliff, Holm, Wilson, McNemar, minimum detectable effect. Pure | the standard library |
+| `core/stats` | Medians, bootstrap, Mann-Whitney, Wilcoxon signed-rank, Hodges-Lehmann, Cliff, Holm, Wilson, McNemar, minimum detectable effect. Pure | the standard library |
 | `core/suite` | Suite parsing with `${VAR}` expansion, the cgroup/taskset/nice wrap | `schema` |
 | `core/sample` | The metrics (wall, CPU, peak RSS) and the summary of samples | `schema` |
 | `core/verdict` | Ratio, interval, p-value, effect sizes, Holm correction and the proof rule | `core/stats` |
+| `core/calibrate` | Detection rate and false positives of the verdict on synthetic series with a known effect and a noise model. Pure | `core/verdict` |
 | `core/history` | Row validation, JSON lines encoding, selection by session or commit | `schema` |
 | `core/gate` | Baseline against current over a history | `core/*` |
 | `core/counters` | Mapping of the hardware-counter metrics to perf events and the parser of `perf stat -x,` | the standard library |
@@ -39,7 +40,7 @@ app: parse flags, open the log, take the lock (flock)
 service: for each run: check available memory -> wrap argv (systemd-run, taskset, nice) -> Runner.Run
 process: own process group, rusage after wait4, group kill on timeout
 service: samples -> history rows (raw series, medians, bootstrap CI, environment)
-core/verdict: ratio + CI + Mann-Whitney + effect sizes -> Holm across tests -> improvement | regression | no significant change
+core/verdict: ratio + CI + Mann-Whitney (or paired Wilcoxon signed-rank) + effect sizes -> Holm across tests -> improvement | regression | no significant change
 app: print, append to the history, write the metrics file, exit 0, 1 or 2
 ```
 

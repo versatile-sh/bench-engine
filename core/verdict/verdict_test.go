@@ -111,3 +111,36 @@ func TestJSONWritesNaNAsNull(t *testing.T) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }
+
+func TestEvaluatePairedSeesThroughNoiseSharedByARound(t *testing.T) {
+	host := []float64{1.00, 1.30, 0.80, 1.10, 0.95, 1.25, 0.85, 1.05, 1.15}
+	a, b := make([]float64, len(host)), make([]float64, len(host))
+	for i, h := range host {
+		a[i], b[i] = h, h*1.03*(1+0.001*float64(i%3))
+	}
+	o := verdict.Options{Alpha: 0.05, Resamples: 10000, Seed: 1}
+	paired := []verdict.Result{verdict.EvaluatePaired("wall_s", a, b, o)}
+	unpaired := []verdict.Result{verdict.Evaluate("wall_s", a, b, o)}
+	verdict.Decide(paired, o)
+	verdict.Decide(unpaired, o)
+	if paired[0].Class != verdict.Regression || paired[0].Method != verdict.SignedRank || paired[0].Ratio < 1.03 || paired[0].Lo < 1.03 {
+		t.Fatalf("paired: %+v", paired[0])
+	}
+	if unpaired[0].Class != verdict.NoChange {
+		t.Fatalf("unpaired should not see a 3%% shift under 15%% round-to-round noise: %+v", unpaired[0])
+	}
+	if !strings.Contains(paired[0].Describe(), "paired by round") {
+		t.Fatal(paired[0].Describe())
+	}
+	raw, _ := json.Marshal(paired[0])
+	if !strings.Contains(string(raw), `"method":"wilcoxon-signed-rank"`) {
+		t.Fatal(string(raw))
+	}
+}
+
+func TestEvaluatePairedIgnoresAnUnpairedTail(t *testing.T) {
+	r := verdict.EvaluatePaired("x", []float64{1, 2, 3}, []float64{1, 2}, verdict.Options{Resamples: 100})
+	if r.NA != 2 || r.NB != 2 {
+		t.Fatalf("%+v", r)
+	}
+}

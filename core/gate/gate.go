@@ -13,11 +13,13 @@ import (
 	"github.com/versatile-sh/bench-engine/schema"
 )
 
-// Entry is the evidence for one measured key: the proof rule on every statistical metric both rows carry, and the policy checks of the others.
+// Entry is the evidence for one measured key: the proof rule on every statistical metric both rows carry, the policy
+// checks of the others, and Unjudged, the metrics only one side carries (such as instructions where perf was missing).
 type Entry struct {
-	Key     string           `json:"key"`
-	Results []verdict.Result `json:"results"`
-	Checks  []policy.Outcome `json:"checks,omitempty"`
+	Key      string           `json:"key"`
+	Results  []verdict.Result `json:"results"`
+	Checks   []policy.Outcome `json:"checks,omitempty"`
+	Unjudged []string         `json:"unjudged,omitempty"`
 }
 
 // Report is the decision of a gate: every entry, what had no counterpart, and whether it fails.
@@ -62,6 +64,9 @@ func Evaluate(rows []schema.Row, baseline, current string, o verdict.Options, po
 				continue
 			}
 			if len(sa) == 0 || len(sb) == 0 {
+				if len(sa) > 0 || len(sb) > 0 {
+					e.Unjudged = append(e.Unjudged, fmt.Sprintf("%s (only the %s carries it)", m.Name, map[bool]string{true: "baseline", false: "current"}[len(sa) > 0]))
+				}
 				continue
 			}
 			e.Results = append(e.Results, verdict.Evaluate(m.Name, sa, sb, o))

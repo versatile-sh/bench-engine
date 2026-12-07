@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,7 @@ out=$6
 shift 7
 n=100000
 case "$*" in *" b") n=200000;; esac
-printf '%s,,instructions:u,1,100.00,,\n' "$((n + $(date +%N) % 50))" > "$out"
+printf '%s,,instructions:u,1,100.00,,\n' "$((n + 1$(date +%N) % 50))" > "$out"
 exec "$@"
 `
 
@@ -52,5 +53,43 @@ func TestCompareInstructionsFailsClearlyWhenPerfCannotCount(t *testing.T) {
 func TestCompareRejectsAnUnknownMetric(t *testing.T) {
 	if _, _, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-a", "true", "-b", "true", "-metric", "joules"); err == nil {
 		t.Fatal("an unknown metric must be rejected")
+	}
+}
+
+func TestCompareWithoutCountersSaysSoAndJudgesTimeWhenAsked(t *testing.T) {
+	withFakePerf(t, "#!/bin/sh\necho 'Access to performance monitoring and observability operations is limited.' >&2\nexit 255\n")
+	out, errOut, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-min-mem", "0", "-runs", "9", "-cpus", "", "-memory", "", "-metric", "instructions", "-counters", "auto", "-a", "true", "-b", "true", "-format", "json")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	var rep struct {
+		Test        string `json:"test"`
+		Unavailable string `json:"counters_unavailable"`
+		Results     []struct {
+			Name   string `json:"name"`
+			Method string `json:"method"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(rep.Unavailable, "instructions") || rep.Test != "paired" || len(rep.Results) != 2 || rep.Results[0].Name != "wall_s" || rep.Results[1].Name != "cpu_s" || rep.Results[0].Method != "wilcoxon-signed-rank" {
+		t.Fatalf("report: %+v", rep)
+	}
+	text, _, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-min-mem", "0", "-runs", "2", "-cpus", "", "-memory", "", "-metric", "instructions", "-counters", "auto", "-a", "true", "-b", "true")
+	if err != nil || !strings.Contains(text, "instruction counts unavailable, none were measured or estimated") || strings.Contains(text, "instructions  ") {
+		t.Fatalf("err=%v\n%s", err, text)
+	}
+}
+
+func TestCompareProbesCountersBeforeMeasuringAndFailsByDefault(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	withFakePerf(t, "#!/bin/sh\nexit 255\n")
+	_, _, err := run(t, env(t, ""), "compare", "-lock", "", "-log", "", "-min-mem", "0", "-runs", "2", "-cpus", "", "-memory", "", "-metric", "instructions,wall", "-a", "touch "+marker, "-b", "true")
+	if err == nil || !strings.Contains(err.Error(), "-counters auto") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("a command ran before the counters were known to work")
 	}
 }
