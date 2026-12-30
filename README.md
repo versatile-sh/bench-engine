@@ -1,7 +1,9 @@
 <p align="center">
   <picture>
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/banner-hero-phone-dark.svg">
+    <source media="(max-width: 600px)" srcset="docs/assets/banner-hero-phone-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-hero-dark.svg">
-    <img src="docs/assets/banner-hero-light.svg" alt="bench-engine: Benchmarks you can prove: measure, compare, gate. Measure commands, compare with confidence intervals, gate regressions." width="100%">
+    <img src="docs/assets/banner-hero-light.svg" alt="bench-engine: Benchmarks you can prove. Measure commands, compare with confidence intervals, gate regressions." width="100%">
   </picture>
 </p>
 
@@ -45,15 +47,19 @@ A change is called an improvement or a regression only when the 95% interval of 
   <img src="docs/assets/section-how-it-works-light.svg" alt="How it works" width="100%">
 </picture>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/diagram-flow-dark.svg">
-  <img src="docs/assets/diagram-flow-light.svg" alt="How a measurement flows. The lock keeps two measurements from overlapping and a memory check guards every run. The runner executes each command in its own process group and reads wall time, CPU and peak memory. The statistics compute the ratio, its bootstrap interval, the Mann-Whitney p-value and effect sizes. The verdict and the history row record the evidence." width="100%">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/diagram-system-phone-dark.svg">
+    <source media="(max-width: 600px)" srcset="docs/assets/diagram-system-phone-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/diagram-system-dark.svg">
+    <img src="docs/assets/diagram-system-light.svg" alt="How bench-engine works. bench run, bench compare and bench bisect each take one file lock, so two measurements never overlap, and check available memory before every run. The runner starts each command in its own process group and reads wall time, CPU time and peak memory. core/verdict computes the ratio, its bootstrap interval and a Holm-corrected p-value. Rows with the raw samples can be appended to a history file, and bench gate reads it and exits 1 only on a proven regression. bench experiment takes no lock." width="100%">
+  </picture>
+</p>
 
-1. A file lock (default `~/.cache/bench-engine/measure.lock`) is held for the whole invocation, so two measurements never overlap.
-2. Before every run, at least 10 GB of memory must be available, or the run fails.
-3. Each command runs in its own process group, wrapped by the cgroup cap, CPU list and niceness you chose; a timeout kills the whole group.
-4. The samples become statistics and a verdict, and a history row with the raw samples, the environment and a run id.
+1. `bench run`, `bench compare` and `bench bisect` take the file lock `measure.lock` (default under `~/.cache/bench-engine/`) for the whole invocation, and each run needs 10 GB of available memory or fails.
+2. The Runner starts each command in its own process group, wrapped by the cgroup cap, CPU list and niceness you chose; a timeout kills the whole group.
+3. The Verdict turns the samples into a ratio, its interval and a corrected p-value.
+4. A history file keeps the raw samples, the environment and a run id, and `bench gate` reads it.
 
 Details: [ARCHITECTURE.md](ARCHITECTURE.md), [docs/methodology.md](docs/methodology.md).
 
