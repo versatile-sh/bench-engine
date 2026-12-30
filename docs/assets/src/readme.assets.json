@@ -72,68 +72,127 @@
   ],
   "diagrams": [
     {
-      "slug": "flow",
-      "kind": "pipeline",
-      "why": "A measurement is a pipeline: it takes the lock, checks memory, runs the commands interleaved, tests the samples and records the evidence.",
-      "label": "How a measurement flows. The lock keeps two measurements from overlapping and a memory check guards every run. The runner executes each command in its own process group and reads wall time, CPU and peak memory. The statistics compute the ratio, its bootstrap interval, the Mann-Whitney p-value and effect sizes. The verdict and the history row record the evidence.",
-      "gap": 64,
-      "cards": [
+      "slug": "system",
+      "kind": "flow",
+      "why": "Every measuring command takes the same lock and memory check before anything is timed.",
+      "says": [
+        "One measurement ",
+        "at a time."
+      ],
+      "lede": "A measuring command holds one file lock for the whole invocation. Runs are timed, judged by a proof rule and can be appended to a history that the gate reads. bench experiment takes no lock.",
+      "label": "How bench-engine works. bench run, bench compare and bench bisect each take one file lock, so two measurements never overlap, and check available memory before every run. The runner starts each command in its own process group and reads wall time, CPU time and peak memory. core/verdict computes the ratio, its bootstrap interval and a Holm-corrected p-value. Rows with the raw samples can be appended to a history file, and bench gate reads it and exits 1 only on a proven regression. bench experiment takes no lock.",
+      "zones": [
         {
-          "title": "guard",
-          "sub": "flock + memory",
+          "label": "Under one lock",
           "rows": [
-            "one at a time",
-            "10 GB free",
-            [
-              "every run",
-              "accent"
-            ]
-          ]
-        },
-        {
-          "title": "run",
-          "sub": "port.Runner",
-          "rows": [
-            "process group",
-            "wall, cpu, rss",
-            [
-              "interleaved ABAB",
-              "accent"
-            ]
-          ]
-        },
-        {
-          "title": "prove",
-          "sub": "core/verdict",
-          "rows": [
-            "bootstrap CI",
-            "Mann-Whitney",
-            [
-              "Holm corrected",
-              "accent"
-            ]
-          ]
-        },
-        {
-          "title": "record",
-          "sub": "history.jsonl",
-          "rows": [
-            "raw samples",
-            "environment",
-            "run id"
+            1,
+            2
           ]
         }
       ],
-      "arrows": [
+      "rows": [
         {
-          "label": ""
+          "nodes": [
+            {
+              "id": "run",
+              "icon": "file-json",
+              "title": "bench run",
+              "sub": "runs the commands of a suite file",
+              "code": true,
+              "tone": "strong"
+            },
+            {
+              "id": "compare",
+              "icon": "git-compare",
+              "title": "bench compare",
+              "sub": "interleaves two commands, A and B",
+              "code": true
+            },
+            {
+              "id": "bisect",
+              "icon": "git-commit-horizontal",
+              "title": "bench bisect",
+              "sub": "searches commits for the slow one",
+              "code": true
+            }
+          ]
         },
         {
-          "label": ""
+          "bar": {
+            "id": "lock",
+            "icon": "lock",
+            "title": "measure.lock",
+            "code": true,
+            "sub": "the one lock",
+            "notes": [
+              "held for the whole invocation",
+              "free memory checked before every run"
+            ]
+          }
         },
         {
-          "label": "out",
-          "accent": true
+          "nodes": [
+            {
+              "id": "runner",
+              "icon": "timer",
+              "title": "Runner",
+              "sub": "own process group: wall, CPU, peak memory"
+            },
+            {
+              "id": "verdict",
+              "icon": "scale",
+              "title": "Verdict",
+              "sub": "ratio, bootstrap interval, corrected p-value"
+            }
+          ]
+        },
+        {
+          "nodes": [
+            {
+              "id": "history",
+              "icon": "history",
+              "title": "History file",
+              "sub": "raw samples, environment and run id"
+            },
+            {
+              "id": "gate",
+              "icon": "shield-check",
+              "title": "bench gate",
+              "sub": "exits 1 only on a proven regression",
+              "code": true,
+              "tone": "accent"
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "run",
+          "to": "lock"
+        },
+        {
+          "from": "compare",
+          "to": "lock"
+        },
+        {
+          "from": "bisect",
+          "to": "lock"
+        },
+        {
+          "from": "lock",
+          "to": "runner"
+        },
+        {
+          "from": "runner",
+          "to": "verdict"
+        },
+        {
+          "from": "runner",
+          "to": "history"
+        },
+        {
+          "from": "history",
+          "to": "gate"
         }
       ]
     }
